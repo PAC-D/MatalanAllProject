@@ -1092,6 +1092,8 @@ footer {
 .admin-export-button:hover:not(:disabled) { background: #9f0d2b; border-color: #9f0d2b; }
 .admin-export-button:focus-visible { outline: 3px solid rgba(189,18,53,.22); outline-offset: 3px; }
 .admin-export-button:disabled { color: #8c9297; background: #e2dfd9; border-color: #d0cdc7; cursor: not-allowed; }
+.admin-export-button-secondary { color: var(--admin-navy); background: transparent; border-color: #a9adb0; }
+.admin-export-button-secondary:hover:not(:disabled) { color: #fff; background: var(--admin-navy); border-color: var(--admin-navy); }
 
 .admin-stats {
   margin-top: 38px;

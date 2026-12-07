@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { downloadRegistrantsExcel } from './utils/exportRegistrantsExcel';
+import { downloadRegistrationReportExcel } from './utils/exportRegistrationReportExcel';
 
 const matalanLogo = '/brand-assets/matalan-logo.png';
 const pacdLogo = '/brand-assets/pacd-logo.png';
@@ -300,10 +301,19 @@ export default function Admin() {
                 className="admin-export-button"
                 type="button"
                 disabled={registrants.length === 0}
+                onClick={() => downloadRegistrationReportExcel(registrants)}
+              >
+                <ReportIcon />
+                Generate Report
+              </button>
+              <button
+                className="admin-export-button admin-export-button-secondary"
+                type="button"
+                disabled={registrants.length === 0}
                 onClick={() => downloadRegistrantsExcel(registrants)}
               >
                 <DownloadIcon />
-                Download Excel
+                Raw Data
               </button>
             </div>
           </header>
