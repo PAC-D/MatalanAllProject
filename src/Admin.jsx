@@ -232,8 +232,6 @@ export default function Admin() {
         </nav>
 
         <div className="admin-sidebar-foot">
-          <span>TRANSIT PACKAGING</span>
-          <strong>PHASE 3</strong>
           <button className="admin-logout" type="button" onClick={handleLogout}>
             <LogoutIcon />
             <span>Logout</span>
@@ -248,7 +246,6 @@ export default function Admin() {
             <span>ADMIN</span>
           </div>
           <div className="admin-topbar-meta">
-            <span>MAT / ADMIN / 01</span>
             <button className="admin-logout admin-logout-mobile" type="button" onClick={handleLogout} aria-label="Logout">
               <LogoutIcon />
             </button>

@@ -86,7 +86,7 @@ export default function App() {
           <img className="portal-matalan" src={matalanLogo} alt="Matalan" />
           <a className="portal-login" href="/admin">
             <LockIcon />
-            <span>Admin login</span>
+            <span>Tool workspace</span>
           </a>
         </div>
       </header>
@@ -116,7 +116,6 @@ export default function App() {
                 aria-label={`Open ${tool.title}`}
               >
                 <div className="portal-tool-topline">
-                  <span className="portal-tool-code">MAT / {tool.number}</span>
                   <span className="portal-tool-icon"><ToolIcon type={tool.icon} /></span>
                 </div>
                 <div className="portal-tool-copy">

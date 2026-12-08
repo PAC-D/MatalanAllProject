@@ -1439,8 +1439,7 @@ body:has(.portal-page),
 .portal-tool-card:focus-visible { background: rgba(255,255,255,.88); border-color: rgba(10,32,59,.3); transform: translateY(-3px); outline: none; }
 .portal-tool-card:hover::before,
 .portal-tool-card:focus-visible::before { transform: scaleY(1); }
-.portal-tool-topline { display: flex; align-items: flex-start; justify-content: space-between; }
-.portal-tool-code { color: #858c92; font-size: .67rem; font-weight: 700; letter-spacing: .13em; }
+.portal-tool-topline { display: flex; align-items: flex-start; justify-content: flex-end; }
 .portal-tool-icon { width: 42px; height: 42px; display: grid; place-items: center; color: var(--portal-red); }
 .portal-tool-icon svg { width: 37px; height: 37px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .portal-tool-copy { margin-top: 25px; }

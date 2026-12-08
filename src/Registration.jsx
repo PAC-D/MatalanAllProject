@@ -420,7 +420,6 @@ export default function Registration() {
               <span>Matalan Transit</span>
               <span>Packaging Program</span>
             </span>
-            <span className="program-phase">Phase 3</span>
           </h2>
         </header>
 
