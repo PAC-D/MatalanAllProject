@@ -86,7 +86,7 @@ export default function App() {
           <img className="portal-matalan" src={matalanLogo} alt="Matalan" />
           <a className="portal-login" href="/admin">
             <LockIcon />
-            <span>Tool workspace</span>
+            <span>Admin</span>
           </a>
         </div>
       </header>

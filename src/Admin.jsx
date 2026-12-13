@@ -4,6 +4,33 @@ import { downloadRegistrationReportExcel } from './utils/exportRegistrationRepor
 
 const matalanLogo = '/brand-assets/matalan-logo.png';
 const pacdLogo = '/brand-assets/pacd-logo.png';
+const REPORT_BASE_PATH = '/admin/carton-supply-report';
+const REPORT_PAGES = Object.freeze([
+  { slug: '', streamlitSlug: '', label: 'Dashboard' },
+  { slug: 'reports', streamlitSlug: 'reports', label: 'Build reports' },
+  { slug: 'cross-reference', streamlitSlug: 'cross-reference', label: 'Cross reference' },
+  { slug: 'discrepancy-report', streamlitSlug: 'discrepancy-report', label: 'Discrepancy Report' },
+  { slug: 'rebate-report', streamlitSlug: 'rebate-report', label: 'Rebate Report' },
+  { slug: 'tracker', streamlitSlug: 'tracker', label: 'Tracker Data' },
+  { slug: 'ebiz-data', streamlitSlug: 'ebiz-data', label: 'eBiz Data' },
+  { slug: 'tps-data', streamlitSlug: 'tps-data', label: 'TPS Data' },
+  { slug: 'rates', streamlitSlug: 'rates', label: 'Rates' },
+  { slug: 'import', streamlitSlug: 'import', label: 'Data Import' },
+].map((page) => ({
+  ...page,
+  adminPath: `${REPORT_BASE_PATH}${page.slug ? `/${page.slug}` : ''}`,
+  standalonePath: `/carton-supply-report/${page.streamlitSlug}`,
+  iframePath: `/carton-supply-report/${page.streamlitSlug}?embedded=1`,
+})));
+
+function normalizePathname(value) {
+  const normalized = String(value || '/').replace(/\/+$/, '');
+  return normalized || '/';
+}
+
+function reportPageForPath(pathname) {
+  return REPORT_PAGES.find((page) => page.adminPath === pathname) || null;
+}
 
 function formatDate(value) {
   if (!value) return '';
@@ -78,11 +105,22 @@ function LogoutIcon() {
   );
 }
 
+function ChevronIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="m7 9 5 5 5-5" />
+    </svg>
+  );
+}
+
 export default function Admin() {
-  const pathname = window.location.pathname.replace(/\/+$/, '');
+  const [pathname, setPathname] = useState(() => normalizePathname(window.location.pathname));
   const isPriceCalculator = pathname === '/admin/pricecalculator';
   const isLabelGenerator = pathname === '/admin/label-generator';
-  const isTool = isPriceCalculator || isLabelGenerator;
+  const isCartonReport = pathname === REPORT_BASE_PATH || pathname.startsWith(`${REPORT_BASE_PATH}/`);
+  const activeReportPage = reportPageForPath(pathname) || (isCartonReport ? REPORT_PAGES[0] : null);
+  const isTool = isPriceCalculator || isLabelGenerator || isCartonReport;
+  const [isReportMenuOpen, setIsReportMenuOpen] = useState(isCartonReport);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(() => {
     try {
       return window.localStorage.getItem('matalan-admin-sidebar-collapsed') === 'true';
@@ -114,7 +152,9 @@ export default function Admin() {
       ? 'Price Calculator | Matalan Admin'
       : isLabelGenerator
         ? 'Label Generator | Matalan Admin'
-        : 'Registrants | Matalan Admin';
+        : isCartonReport
+          ? `${activeReportPage?.label || 'Dashboard'} | Carton Supply Report | Matalan Admin`
+          : 'Registrants | Matalan Admin';
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#081d36');
     if (isTool) {
       setLoadState('ready');
@@ -137,7 +177,19 @@ export default function Admin() {
         if (isActive) setLoadState('error');
       });
     return () => { isActive = false; };
-  }, [isLabelGenerator, isPriceCalculator, isTool]);
+  }, [activeReportPage?.label, isCartonReport, isLabelGenerator, isPriceCalculator, isTool]);
+
+  useEffect(() => {
+    function handlePopState() {
+      setPathname(normalizePathname(window.location.pathname));
+    }
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  useEffect(() => {
+    if (isCartonReport) setIsReportMenuOpen(true);
+  }, [isCartonReport]);
 
   useEffect(() => {
     if (!isPriceCalculator) return undefined;
@@ -187,6 +239,15 @@ export default function Admin() {
     });
   }
 
+  function navigateToReport(page, event) {
+    event?.preventDefault();
+    if (!page || pathname === page.adminPath) return;
+    window.history.pushState({}, '', page.adminPath);
+    setPathname(page.adminPath);
+    setIsReportMenuOpen(true);
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }
+
   return (
     <main className={`admin-page ${isSidebarCollapsed ? 'is-sidebar-collapsed' : ''}`}>
       <aside className="admin-sidebar">
@@ -219,16 +280,42 @@ export default function Admin() {
             <LabelIcon />
             <span>Label generator</span>
           </a>
-          <a
-            className="admin-nav-item admin-report-link"
-            href="https://matalan.pac-d.com/carton-supply-report/"
-            target="_blank"
-            rel="noreferrer"
-            title="Go to carton supply report"
-          >
-            <ReportIcon />
-            <span>Go to carton supply report</span>
-          </a>
+          <div className={`admin-report-nav ${isCartonReport ? 'is-active' : ''} ${isReportMenuOpen ? 'is-open' : ''}`}>
+            <button
+              className="admin-nav-item admin-report-toggle"
+              type="button"
+              aria-expanded={isReportMenuOpen}
+              aria-controls="admin-report-pages"
+              title="Carton supply report"
+              onClick={() => setIsReportMenuOpen((current) => !current)}
+            >
+              <ReportIcon />
+              <span>Carton supply report</span>
+              <ChevronIcon />
+            </button>
+            <div className="admin-report-subnav" id="admin-report-pages" hidden={!isReportMenuOpen}>
+              {REPORT_PAGES.map((page) => (
+                <a
+                  className={activeReportPage?.adminPath === page.adminPath ? 'is-active' : ''}
+                  href={page.adminPath}
+                  aria-current={activeReportPage?.adminPath === page.adminPath ? 'page' : undefined}
+                  onClick={(event) => navigateToReport(page, event)}
+                  key={page.adminPath}
+                >
+                  {page.label}
+                </a>
+              ))}
+              <a
+                className="admin-report-open-new"
+                href={activeReportPage?.standalonePath || '/carton-supply-report/'}
+                target="_blank"
+                rel="noreferrer"
+              >
+                <span>Open in new tab</span>
+                <span aria-hidden="true">↗</span>
+              </a>
+            </div>
+          </div>
         </nav>
 
         <div className="admin-sidebar-foot">
@@ -257,9 +344,30 @@ export default function Admin() {
           <a className={isTool ? '' : 'is-active'} href="/admin">Registrants</a>
           <a className={isPriceCalculator ? 'is-active' : ''} href="/admin/pricecalculator">Price calculator</a>
           <a className={isLabelGenerator ? 'is-active' : ''} href="/admin/label-generator">Label generator</a>
+          <label className={`admin-mobile-report ${isCartonReport ? 'is-active' : ''}`}>
+            <span>Carton supply report</span>
+            <select
+              value={activeReportPage?.adminPath || ''}
+              onChange={(event) => navigateToReport(REPORT_PAGES.find((page) => page.adminPath === event.target.value))}
+              aria-label="Carton supply report page"
+            >
+              <option value="" disabled>Choose page</option>
+              {REPORT_PAGES.map((page) => (
+                <option value={page.adminPath} key={page.adminPath}>{page.label}</option>
+              ))}
+            </select>
+          </label>
         </nav>
 
-        {isTool ? (
+        {isCartonReport ? (
+          <div className="admin-report-content">
+            <iframe
+              className="admin-report-frame"
+              src={activeReportPage?.iframePath || '/carton-supply-report/?embedded=1'}
+              title={`${activeReportPage?.label || 'Dashboard'} — Matalan Carton Supply Report`}
+            />
+          </div>
+        ) : isTool ? (
           <div className="admin-content admin-calculator-content">
             <header className="admin-page-heading">
               <div>
