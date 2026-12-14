@@ -1,4 +1,5 @@
 import { registrationPairs } from '../data/registrationOptions.js';
+import { registrationEmailContacts } from '../data/registrationEmailContacts.js';
 
 function normalize(value) {
   return String(value ?? '').trim().replace(/\s+/g, ' ').toLocaleLowerCase();
@@ -68,6 +69,10 @@ function describeFactoryChampions(factories) {
 }
 
 export function createRegistrationReportModel(registrants, generatedAt = new Date()) {
+  const emailContactsBySupplier = new Map(registrationEmailContacts.map((contact) => [
+    supplierKey(contact.supplierCountry, contact.supplier),
+    contact.emailContact,
+  ]));
   const masterSuppliers = new Map();
   registrationPairs.forEach((pair) => {
     const key = supplierKey(pair.supplierCountry, pair.supplier);
@@ -76,6 +81,7 @@ export function createRegistrationReportModel(registrants, generatedAt = new Dat
         key,
         supplierName: pair.supplier,
         country: pair.supplierCountry,
+        emailContact: emailContactsBySupplier.get(key) || '',
         factories: [],
       });
     }
@@ -275,13 +281,13 @@ export function buildRegistrationReportWorkbook(registrants, generatedAt = new D
     row([
       cell('Supplier Country', { style: 'Header' }), cell('Supplier', { style: 'Header' }),
       cell('Expected Factory Count', { style: 'Header' }), cell('Expected Factories', { style: 'Header' }),
-      cell('Action', { style: 'Header' }),
+      cell('Email Contact for generated emails', { style: 'Header' }),
     ]),
     ...report.outstandingSuppliers.map((supplier) => row([
       cell(supplier.country), cell(supplier.supplierName),
       cell(supplier.factories.length, { style: 'Number' }),
       cell(supplier.factories.map((factory) => `${factory.name} (${factory.country})`).join('\n'), { style: 'Wrap' }),
-      cell('Registration follow-up required', { style: 'Outstanding' }),
+      cell(supplier.emailContact, { style: 'Wrap' }),
     ])),
   ];
 
@@ -345,7 +351,7 @@ export function buildRegistrationReportWorkbook(registrants, generatedAt = new D
       ${styles}
       ${worksheet('Executive Summary', summaryRows, [220, 90, 90, 90, 90])}
       ${worksheet('Supplier Status', statusRows, [90, 90, 220, 70, 260, 120, 90, 150, 45, 45, 45, 260])}
-      ${worksheet('Outstanding Registrations', outstandingRows, [95, 240, 90, 300, 170])}
+      ${worksheet('Outstanding Registrations', outstandingRows, [95, 240, 90, 300, 360])}
       ${worksheet('Registered Details', registeredRows, [125, 110, 90, 220, 180, 180, 320, 360, 360, 45, 300, 230])}
     </Workbook>`;
 }
