@@ -108,12 +108,18 @@ export function createRegistrationReportModel(registrants, generatedAt = new Dat
       const registration = registrations[0] || null;
       const actualFactories = registration?.factories || [];
       const { missing, unexpected } = compareFactories(masterSupplier.factories, actualFactories);
+      const jigAllowance = masterSupplier.factories.length;
+      const requestedJigs = Number(registration?.jigsQuantity || 0);
+      const excessJigs = registration ? Math.max(0, requestedJigs - jigAllowance) : 0;
       const notes = [];
       if (registrations.length > 1) notes.push(`${registrations.length} submissions; latest used`);
       if (missing.length) notes.push(`Missing factories: ${missing.map((factory) => factory.name).join(', ')}`);
       if (unexpected.length) notes.push(`Unexpected factories: ${unexpected.map((factory) => factory.name).join(', ')}`);
       if (registration && registration.status && registration.status !== 'Complete') {
         notes.push(`Submission status: ${registration.status}`);
+      }
+      if (excessJigs > 0) {
+        notes.push(`Jig request exceeds allowance: ${requestedJigs} requested for ${jigAllowance} factories`);
       }
       const needsReview = Boolean(registration && notes.length);
       return {
@@ -123,6 +129,10 @@ export function createRegistrationReportModel(registrants, generatedAt = new Dat
         status: registration ? (needsReview ? 'Needs review' : 'Registered') : 'Not registered',
         notes: notes.join('; '),
         coveredFactories: masterSupplier.factories.length - missing.length,
+        jigAllowance,
+        requestedJigs,
+        excessJigs,
+        jigStatus: excessJigs > 0 ? 'Exceeds allowance' : 'Within allowance',
       };
     })
     .sort((a, b) => a.country.localeCompare(b.country) || a.supplierName.localeCompare(b.supplierName));
@@ -130,6 +140,7 @@ export function createRegistrationReportModel(registrants, generatedAt = new Dat
   const registeredSuppliers = suppliers.filter((supplier) => supplier.registration);
   const outstandingSuppliers = suppliers.filter((supplier) => !supplier.registration);
   const needsReview = suppliers.filter((supplier) => supplier.status === 'Needs review');
+  const jigExceptions = registeredSuppliers.filter((supplier) => supplier.excessJigs > 0);
   const expectedFactories = suppliers.reduce((total, supplier) => total + supplier.factories.length, 0);
   const coveredFactories = registeredSuppliers.reduce((total, supplier) => total + supplier.coveredFactories, 0);
   const lmsUsers = registeredSuppliers.reduce((total, supplier) => total + (supplier.registration.assignees?.length || 0), 0);
@@ -156,6 +167,7 @@ export function createRegistrationReportModel(registrants, generatedAt = new Dat
     registeredSuppliers,
     outstandingSuppliers,
     needsReview,
+    jigExceptions,
     countries,
     totals: {
       suppliers: suppliers.length,
@@ -167,6 +179,7 @@ export function createRegistrationReportModel(registrants, generatedAt = new Dat
       lmsUsers,
       tpsUsers,
       jigs,
+      jigExceptions: jigExceptions.length,
     },
   };
 }
@@ -232,6 +245,7 @@ export function buildRegistrationReportWorkbook(registrants, generatedAt = new D
     row([cell('LMS participants'), cell(report.totals.lmsUsers, { style: 'Number' })]),
     row([cell('TPS participants'), cell(report.totals.tpsUsers, { style: 'Number' })]),
     row([cell('Jigs required'), cell(report.totals.jigs, { style: 'Number' })]),
+    row([cell('Suppliers exceeding Jig allowance'), cell(report.totals.jigExceptions, { style: 'Number' })]),
     blankRow(),
     row([cell('REGISTRATION PROGRESS BY SUPPLIER COUNTRY', { style: 'Section', mergeAcross: 4 })], 22),
     row([
@@ -248,7 +262,7 @@ export function buildRegistrationReportWorkbook(registrants, generatedAt = new D
     ])),
     blankRow(),
     row([cell('REPORT USE', { style: 'Section', mergeAcross: 4 })], 22),
-    row([cell('Use Supplier Status and Outstanding Registrations for programme follow-up. Use Registered Details for LMS/TPS access planning and consolidated supplier Jig fulfilment. Records marked Needs review require validation before operational use.', { style: 'Note', mergeAcross: 4 })], 42),
+    row([cell('Use Outstanding Registrations for supplier follow-up, Jigs Requirements for fulfilment and over-allocation checks, and Supplier TPS IDs for TPS access. TPS ID is the email supplied during registration. Records marked Needs review require validation before operational use.', { style: 'Note', mergeAcross: 4 })], 52),
   ];
 
   const statusRows = [
@@ -324,6 +338,55 @@ export function buildRegistrationReportWorkbook(registrants, generatedAt = new D
     }),
   ];
 
+  const jigRows = [
+    row([
+      cell('Status', { style: 'Header' }), cell('Supplier Country', { style: 'Header' }),
+      cell('Supplier', { style: 'Header' }), cell('Registration ID', { style: 'Header' }),
+      cell('Factory Count', { style: 'Header' }), cell('Factories', { style: 'Header' }),
+      cell('Required Measuring Jigs', { style: 'Header' }),
+      cell('Maximum Jigs (1 per factory)', { style: 'Header' }),
+      cell('Excess Jigs', { style: 'Header' }), cell('Delivery Details', { style: 'Header' }),
+    ]),
+    ...report.registeredSuppliers.map((supplier) => {
+      const registration = supplier.registration;
+      const delivery = [
+        registration.detailsAddress,
+        registration.attentionName,
+        registration.contactPhone,
+        registration.contactEmail,
+      ].filter(Boolean).join('\n');
+      const rowStyle = supplier.excessJigs > 0 ? 'Review' : 'Registered';
+      return row([
+        cell(supplier.jigStatus, { style: rowStyle }),
+        cell(supplier.country), cell(supplier.supplierName), cell(registration.id),
+        cell(supplier.factories.length, { style: 'Number' }),
+        cell(supplier.factories.map((factory) => `${factory.name} (${factory.country})`).join('\n'), { style: 'Wrap' }),
+        cell(supplier.requestedJigs, { style: 'Number' }),
+        cell(supplier.jigAllowance, { style: 'Number' }),
+        cell(supplier.excessJigs, { style: supplier.excessJigs > 0 ? 'Review' : 'Number' }),
+        cell(delivery, { style: 'Wrap' }),
+      ], 45);
+    }),
+  ];
+
+  const tpsIdRows = [
+    row([
+      cell('Supplier Country', { style: 'Header' }), cell('Supplier', { style: 'Header' }),
+      cell('Registration ID', { style: 'Header' }), cell('TPS ID (Email)', { style: 'Header' }),
+      cell('Person Name', { style: 'Header' }), cell('Organisation', { style: 'Header' }),
+      cell('Supplier / Factory Pair', { style: 'Header' }), cell('Designation', { style: 'Header' }),
+      cell('Registered', { style: 'Header' }),
+    ]),
+    ...report.registeredSuppliers.flatMap((supplier) => (
+      (supplier.registration.tpsUsers || []).map((user) => row([
+        cell(supplier.country), cell(supplier.supplierName), cell(supplier.registration.id),
+        cell(user.email || ''), cell(user.name || ''), cell(user.organization || ''),
+        cell(user.organizationPair || '', { style: 'Wrap' }), cell(user.designation || ''),
+        cell(formatDate(supplier.registration.submittedAt)),
+      ]))
+    )),
+  ];
+
   const styles = `<Styles>
     <Style ss:ID="Default" ss:Name="Normal"><Alignment ss:Vertical="Top"/><Font ss:FontName="Arial" ss:Size="10"/></Style>
     <Style ss:ID="Text"><Alignment ss:Vertical="Top"/><Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#D9D6CF"/></Borders></Style>
@@ -352,6 +415,8 @@ export function buildRegistrationReportWorkbook(registrants, generatedAt = new D
       ${worksheet('Executive Summary', summaryRows, [220, 90, 90, 90, 90])}
       ${worksheet('Supplier Status', statusRows, [90, 90, 220, 70, 260, 120, 90, 150, 45, 45, 45, 260])}
       ${worksheet('Outstanding Registrations', outstandingRows, [95, 240, 90, 300, 360])}
+      ${worksheet('Jigs Requirements', jigRows, [105, 90, 220, 120, 75, 300, 105, 115, 70, 300])}
+      ${worksheet('Supplier TPS IDs', tpsIdRows, [90, 220, 120, 210, 150, 200, 300, 150, 90])}
       ${worksheet('Registered Details', registeredRows, [125, 110, 90, 220, 180, 180, 320, 360, 360, 45, 300, 230])}
     </Workbook>`;
 }
