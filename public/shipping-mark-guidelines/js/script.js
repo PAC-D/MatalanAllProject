@@ -1,4 +1,3 @@
-import * as pdfjsLib from '../vendor/pdf.min.mjs';
 import {
   LIBRARIES,
   CARTONS,
@@ -6,7 +5,17 @@ import {
   getDocument,
 } from './catalogue.js';
 
-pdfjsLib.GlobalWorkerOptions.workerSrc = new URL('../vendor/pdf.worker.min.mjs', import.meta.url).href;
+let pdfLibraryPromise;
+
+function loadPdfLibrary() {
+  if (!pdfLibraryPromise) {
+    pdfLibraryPromise = import('../vendor/pdf.min.js').then((pdfjsLib) => {
+      pdfjsLib.GlobalWorkerOptions.workerSrc = new URL('../vendor/pdf.worker.min.js', import.meta.url).href;
+      return pdfjsLib;
+    });
+  }
+  return pdfLibraryPromise;
+}
 
 const elements = {
   libraryOptions: document.getElementById('libraryOptions'),
@@ -85,6 +94,7 @@ function renderControls() {
   `).join('');
 
   const routeDisabled = !state.library || (state.library === 'standard' && !state.carton);
+  elements.routeStep.hidden = !state.library;
   elements.printingStepNumber.textContent = state.library === 'standard' ? '03' : '02';
   elements.routeStep.setAttribute('aria-disabled', String(routeDisabled));
   elements.routeOptions.innerHTML = PRINT_ROUTES.map((item) => `
@@ -169,6 +179,8 @@ async function loadPreview() {
   showLoading(documentRecord);
 
   try {
+    const pdfjsLib = await loadPdfLibrary();
+    if (version !== state.renderVersion) return;
     const loadingTask = pdfjsLib.getDocument(documentRecord.pdf);
     const pdf = await loadingTask.promise;
     if (version !== state.renderVersion) return;

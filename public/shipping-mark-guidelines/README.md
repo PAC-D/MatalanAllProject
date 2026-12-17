@@ -52,12 +52,12 @@ shipping-mark-guidelines/
   js/script.js
   assets/standard-singles/
   assets/custom-ratio/
-  vendor/pdf.min.mjs
-  vendor/pdf.worker.min.mjs
+  vendor/pdf.min.js
+  vendor/pdf.worker.min.js
   vendor/LICENSE
 ```
 
-PDFs are rendered locally with the vendored `pdfjs-dist` browser modules. AI files are download-only and are never sent to the preview renderer.
+PDFs are rendered locally with the vendored `pdfjs-dist` browser modules. The modules use `.js` filenames for compatibility with static servers that do not register the `.mjs` MIME type. AI files are download-only and are never sent to the preview renderer.
 The vendored renderer's Apache 2.0 license is included at `vendor/LICENSE`.
 
 ## Maintenance

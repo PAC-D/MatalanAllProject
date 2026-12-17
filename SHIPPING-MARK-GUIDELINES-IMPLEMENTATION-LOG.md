@@ -33,6 +33,8 @@
 - Added 50%–200% zoom controls, current percentage, and Export PDF.
 - Added conditional Adobe Illustrator downloads; AI files are never previewed.
 - Sourced and vendored matching `pdfjs-dist` browser/worker modules to avoid runtime CDN use; the redundant npm runtime dependency was removed before commit.
+- Renamed the vendored PDF modules from `.mjs` to `.js` and changed PDF.js to a lazy import so production static servers with incomplete `.mjs` MIME configuration cannot prevent the selection UI from initializing.
+- Added initial `hidden` states for dependent Carton Code and Printing sections so the raw HTML remains orderly before JavaScript initialization.
 
 ### Documentation
 

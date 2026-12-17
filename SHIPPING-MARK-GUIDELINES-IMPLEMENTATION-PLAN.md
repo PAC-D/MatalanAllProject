@@ -103,8 +103,8 @@ public/
       custom-ratio/
     vendor/
       LICENSE
-      pdf.min.mjs
-      pdf.worker.min.mjs
+      pdf.min.js
+      pdf.worker.min.js
 scripts/
   smoke-shipping-guidelines.mjs
 SHIPPING-MARK-GUIDELINES-IMPLEMENTATION-LOG.md
