@@ -19,6 +19,13 @@ const tools = [
     href: '/label-generator/',
     icon: 'label',
   },
+  {
+    number: '03',
+    title: 'Shipping Mark Guidelines',
+    description: 'Carton artwork guidance, preview and downloads.',
+    href: '/shipping-mark-guidelines/',
+    icon: 'shipping',
+  },
 ];
 
 function ToolIcon({ type }) {
@@ -36,6 +43,15 @@ function ToolIcon({ type }) {
       <svg viewBox="0 0 48 48" aria-hidden="true">
         <path d="M7 22.5 22.5 7H39a2 2 0 0 1 2 2v16.5L25.5 41a3 3 0 0 1-4.2 0L7 26.7a3 3 0 0 1 0-4.2Z" />
         <circle cx="32" cy="16" r="3" />
+      </svg>
+    );
+  }
+
+  if (type === 'shipping') {
+    return (
+      <svg viewBox="0 0 48 48" aria-hidden="true">
+        <path d="m7 15 17-9 17 9-17 9-17-9Zm0 0v19l17 9 17-9V15M24 24v19" />
+        <path d="m15 11 17 9v9M13 27h7m-7 5h7" />
       </svg>
     );
   }
@@ -63,7 +79,11 @@ export default function App() {
   // Vite's development server falls back to this React app for directory URLs.
   // Send those clean routes to their static entry files; production nginx serves
   // the same files directly before this fallback is reached.
-  if (pathname === '/pricecalculator' || pathname === '/label-generator') {
+  if (
+    pathname === '/pricecalculator'
+    || pathname === '/label-generator'
+    || pathname === '/shipping-mark-guidelines'
+  ) {
     window.location.replace(`${pathname}/index.html`);
     return null;
   }

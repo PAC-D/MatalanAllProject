@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="Matalan shipping mark guidance, preview and downloads." />
+    <title>Shipping Mark Guidelines | Matalan Tools</title>
+    <link rel="stylesheet" href="css/style.css" />
+  </head>
+  <body>
+    <div class="guidelines-app">
+      <header class="tool-header">
+        <a class="tool-brand" href="/" aria-label="Return to Matalan Tools">
+          <img src="/brand-assets/pacd-logo.png" alt="PAC-D" />
+        </a>
+        <div class="tool-header-right">
+          <img class="matalan-brand" src="/brand-assets/matalan-logo.png" alt="Matalan" />
+        </div>
+      </header>
+
+      <main class="workspace">
+        <aside class="control-panel" aria-labelledby="page-title">
+          <div class="control-intro">
+            <h1 id="page-title">Shipping Mark Guidelines</h1>
+          </div>
+
+          <section class="selection-step" id="libraryStep" aria-labelledby="library-title">
+            <div class="step-heading">
+              <span>01</span>
+              <div>
+                <h2 id="library-title">Carton type</h2>
+                <p>Choose Singles or Ratio.</p>
+              </div>
+            </div>
+            <div class="option-grid" id="libraryOptions"></div>
+          </section>
+
+          <section class="selection-step" id="cartonStep" aria-labelledby="carton-title" aria-disabled="true">
+            <div class="step-heading">
+              <span>02</span>
+              <div>
+                <h2 id="carton-title">Carton code</h2>
+                <p>Dimensions are shown in millimetres.</p>
+              </div>
+            </div>
+            <div class="carton-grid" id="cartonOptions"></div>
+          </section>
+
+          <section class="selection-step" id="routeStep" aria-labelledby="route-title" aria-disabled="true">
+            <div class="step-heading">
+              <span id="printingStepNumber">02</span>
+              <div>
+                <h2 id="route-title">Printing</h2>
+                <p>Choose according to the applicable MOQ.</p>
+              </div>
+            </div>
+            <div class="route-options" id="routeOptions"></div>
+          </section>
+        </aside>
+
+        <section class="preview-stage" aria-labelledby="previewHeading">
+          <div class="toolbar-floating" id="previewToolbar" hidden>
+            <div class="toolbar-left">
+              <span class="status-dot"></span>
+              <span class="status-text" id="previewHeading">Print preview</span>
+            </div>
+            <div class="zoom-controls" aria-label="Preview zoom controls">
+              <button type="button" id="zoomOut" aria-label="Zoom out">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14" /></svg>
+              </button>
+              <span id="zoomLevel" aria-live="polite">100%</span>
+              <button type="button" id="zoomIn" aria-label="Zoom in">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+              </button>
+            </div>
+            <div class="export-actions">
+              <a class="export-btn export-btn-ai" id="aiDownload" href="#" download hidden>
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M12 3v12m0 0 4-4m-4 4-4-4M5 17v3h14v-3" />
+                </svg>
+                <span>Export AI</span>
+              </a>
+              <a class="export-btn export-btn-pdf" id="pdfDownload" href="#" download>
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M12 3v12m0 0 4-4m-4 4-4-4M5 17v3h14v-3" />
+                </svg>
+                <span>Export PDF</span>
+              </a>
+            </div>
+          </div>
+
+          <div class="preview-empty" id="previewEmpty">
+            <div class="preview-empty-icon" aria-hidden="true">
+              <svg viewBox="0 0 48 48">
+                <path d="M10 5h20l8 8v30H10zM30 5v9h8M16 24h16M16 31h12" />
+              </svg>
+            </div>
+            <span>Print preview</span>
+            <h2>Your shipping mark will appear here</h2>
+            <p>Choose the correct shipping mark to load its preview.</p>
+          </div>
+
+          <div class="preview-loading" id="previewLoading" hidden role="status">
+            <span class="loading-spinner"></span>
+            Rendering shipping mark…
+          </div>
+
+          <div class="pdf-viewport" id="pdfViewport" hidden>
+            <div class="pdf-pages" id="pdfPages"></div>
+          </div>
+
+          <div class="preview-error" id="previewError" hidden role="alert">
+            <h2>Preview unavailable</h2>
+            <p>The PDF could not be rendered in this browser.</p>
+            <a id="openPdfFallback" href="#" target="_blank" rel="noreferrer">Open PDF in a new tab</a>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <script type="module" src="js/script.js"></script>
+  </body>
+</html>
