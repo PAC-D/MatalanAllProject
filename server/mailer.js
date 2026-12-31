@@ -79,10 +79,11 @@ export function createMailer(database, getRegistrations, options = {}) {
     if (!tokenResponse.ok) throw new Error(`Microsoft 365 sign-in failed (${tokenResponse.status}).`);
     const token = (await tokenResponse.json()).access_token;
     const generatedAt = new Date();
+    const mailBody = `Dear Concern,\n\nPlease find the attached updated Matalan Registration Report dated ${localDate(generatedAt)}.\n\nThis is an automatically generated email from the PAC-D registration system.\n\nRegards,\n\n\nTeam Pac-D`;
     const workbook = buildRegistrationReportWorkbook(getRegistrations(), generatedAt);
     const attachment = Buffer.from(workbook, 'utf8').toString('base64');
     if (process.env.MAIL_THREADING_ENABLED !== '1') {
-      const response = await fetch(`https://graph.microsoft.com/v1.0/users/${encodeURIComponent(mailbox)}/sendMail`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ message: { subject: `Matalan registration report - ${localDate(generatedAt)}`, from: { emailAddress: { address: sender } }, body: { contentType: 'Text', content: `Dear Concern,\n\nPlease find the attached updated Matalan Registration Report of ${localDate(generatedAt)}.\n\nRegards,\nPAC-D` }, toRecipients: JSON.parse(job.recipients).map((address) => ({ emailAddress: { address } })), attachments: [{ '@odata.type': '#microsoft.graph.fileAttachment', name: `matalan-registration-report-${localDate(generatedAt)}.xls`, contentType: 'application/vnd.ms-excel', contentBytes: attachment }] }, saveToSentItems: true }) });
+      const response = await fetch(`https://graph.microsoft.com/v1.0/users/${encodeURIComponent(mailbox)}/sendMail`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ message: { subject: `Matalan registration report - ${localDate(generatedAt)}`, from: { emailAddress: { address: sender } }, body: { contentType: 'Text', content: mailBody }, toRecipients: JSON.parse(job.recipients).map((address) => ({ emailAddress: { address } })), attachments: [{ '@odata.type': '#microsoft.graph.fileAttachment', name: `matalan-registration-report-${localDate(generatedAt)}.xls`, contentType: 'application/vnd.ms-excel', contentBytes: attachment }] }, saveToSentItems: true }) });
       if (!response.ok) throw new Error(`Microsoft Graph rejected the message (${response.status}): ${(await response.text()).slice(0, 250)}`);
       database.prepare('INSERT INTO mail_attempts (job_id, attempted_at, status, message) VALUES (?, ?, ?, ?)').run(job.id, new Date().toISOString(), 'accepted', 'Accepted by Microsoft Graph; final delivery is not confirmed.');
       return;
@@ -106,9 +107,9 @@ export function createMailer(database, getRegistrations, options = {}) {
         if (thread) {
           draft = await graph(`/${encodeURIComponent(thread.message_id)}/createReplyAll`, 'POST');
           // A reply-all draft can include the sender. Explicitly retain only this recipient.
-          await graph(`/${encodeURIComponent(draft.id)}`, 'PATCH', { toRecipients: address, ccRecipients: [], bccRecipients: [], from: { emailAddress: { address: sender } }, body: { contentType: 'Text', content: `Dear Concern,\n\nPlease find the attached updated Matalan Registration Report of ${localDate(generatedAt)}.\n\nRegards,\nPAC-D` } });
+          await graph(`/${encodeURIComponent(draft.id)}`, 'PATCH', { toRecipients: address, ccRecipients: [], bccRecipients: [], from: { emailAddress: { address: sender } }, body: { contentType: 'Text', content: mailBody } });
         } else {
-          draft = await graph('', 'POST', { subject: 'Matalan Daily Registration Report Update', from: { emailAddress: { address: sender } }, toRecipients: address, body: { contentType: 'Text', content: `Dear Concern,\n\nPlease find the attached updated Matalan Registration Report of ${localDate(generatedAt)}.\n\nRegards,\nPAC-D` } });
+          draft = await graph('', 'POST', { subject: 'Matalan Daily Registration Report Update', from: { emailAddress: { address: sender } }, toRecipients: address, body: { contentType: 'Text', content: mailBody } });
         }
         await graph(`/${encodeURIComponent(draft.id)}/attachments`, 'POST', { '@odata.type': '#microsoft.graph.fileAttachment', name: `matalan-registration-report-${localDate(generatedAt)}.xls`, contentType: 'application/vnd.ms-excel', contentBytes: attachment });
         await graph(`/${encodeURIComponent(draft.id)}/send`, 'POST');
