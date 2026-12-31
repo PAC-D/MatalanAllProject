@@ -11,6 +11,8 @@ test('each recipient gets a private thread and later reports reply to it', async
   process.env.MAIL_TENANT_ID = 'test-tenant';
   process.env.MAIL_CLIENT_ID = 'test-client';
   process.env.MAIL_CLIENT_SECRET = 'test-secret';
+  const previousThreading = process.env.MAIL_THREADING_ENABLED;
+  process.env.MAIL_THREADING_ENABLED = '1';
   const calls = [];
   let nextId = 0;
   globalThis.fetch = async (url, init) => {
@@ -48,5 +50,38 @@ test('each recipient gets a private thread and later reports reply to it', async
     database.close();
     globalThis.fetch = previousFetch;
     [process.env.MAIL_TENANT_ID, process.env.MAIL_CLIENT_ID, process.env.MAIL_CLIENT_SECRET] = previousEnv;
+    process.env.MAIL_THREADING_ENABLED = previousThreading;
+  }
+});
+
+test('send-only configuration keeps the existing report delivery active', async () => {
+  const database = new DatabaseSync(':memory:');
+  database.exec('PRAGMA foreign_keys = ON');
+  const previousFetch = globalThis.fetch;
+  const previousEnv = [process.env.MAIL_TENANT_ID, process.env.MAIL_CLIENT_ID, process.env.MAIL_CLIENT_SECRET, process.env.MAIL_THREADING_ENABLED];
+  process.env.MAIL_TENANT_ID = 'test-tenant';
+  process.env.MAIL_CLIENT_ID = 'test-client';
+  process.env.MAIL_CLIENT_SECRET = 'test-secret';
+  delete process.env.MAIL_THREADING_ENABLED;
+  const requests = [];
+  globalThis.fetch = async (url, init) => {
+    if (url.includes('/oauth2/v2.0/token')) return Response.json({ access_token: 'test-token' });
+    requests.push({ url, body: JSON.parse(init.body) });
+    return new Response(null, { status: 202 });
+  };
+  const mailer = createMailer(database, () => []);
+  try {
+    const job = mailer.create({ reportType: 'registration-report', recipients: 'one@example.com, two@example.com', scheduleType: 'now' });
+    for (let attempt = 0; attempt < 100 && database.prepare('SELECT status FROM mail_jobs WHERE id = ?').get(job.id).status !== 'sent'; attempt += 1) await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.equal(database.prepare('SELECT status FROM mail_jobs WHERE id = ?').get(job.id).status, 'sent');
+    assert.equal(requests.length, 1);
+    assert.ok(requests[0].url.endsWith('/sendMail'));
+    assert.equal(requests[0].body.message.toRecipients.length, 2);
+    assert.equal(database.prepare("SELECT COUNT(*) AS n FROM mail_attempts WHERE status = 'accepted'").get().n, 1);
+  } finally {
+    mailer.stop();
+    database.close();
+    globalThis.fetch = previousFetch;
+    [process.env.MAIL_TENANT_ID, process.env.MAIL_CLIENT_ID, process.env.MAIL_CLIENT_SECRET, process.env.MAIL_THREADING_ENABLED] = previousEnv;
   }
 });

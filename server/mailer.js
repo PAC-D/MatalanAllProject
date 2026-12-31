@@ -81,6 +81,12 @@ export function createMailer(database, getRegistrations, options = {}) {
     const generatedAt = new Date();
     const workbook = buildRegistrationReportWorkbook(getRegistrations(), generatedAt);
     const attachment = Buffer.from(workbook, 'utf8').toString('base64');
+    if (process.env.MAIL_THREADING_ENABLED !== '1') {
+      const response = await fetch(`https://graph.microsoft.com/v1.0/users/${encodeURIComponent(mailbox)}/sendMail`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ message: { subject: `Matalan registration report - ${localDate(generatedAt)}`, from: { emailAddress: { address: sender } }, body: { contentType: 'Text', content: `Dear Concern,\n\nPlease find the attached updated Matalan Registration Report of ${localDate(generatedAt)}.\n\nRegards,\nPAC-D` }, toRecipients: JSON.parse(job.recipients).map((address) => ({ emailAddress: { address } })), attachments: [{ '@odata.type': '#microsoft.graph.fileAttachment', name: `matalan-registration-report-${localDate(generatedAt)}.xls`, contentType: 'application/vnd.ms-excel', contentBytes: attachment }] }, saveToSentItems: true }) });
+      if (!response.ok) throw new Error(`Microsoft Graph rejected the message (${response.status}): ${(await response.text()).slice(0, 250)}`);
+      database.prepare('INSERT INTO mail_attempts (job_id, attempted_at, status, message) VALUES (?, ?, ?, ?)').run(job.id, new Date().toISOString(), 'accepted', 'Accepted by Microsoft Graph; final delivery is not confirmed.');
+      return;
+    }
     const base = `https://graph.microsoft.com/v1.0/users/${encodeURIComponent(mailbox)}/messages`;
     const headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Prefer: 'IdType="ImmutableId"' };
     async function graph(path, method, body) {
@@ -133,7 +139,7 @@ export function createMailer(database, getRegistrations, options = {}) {
       const message = String(error.message || 'Mail delivery failed.').slice(0, 500);
       const retry = job.schedule_type === 'now' ? null : new Date(Date.now() + 15 * 60000).toISOString();
       database.prepare('UPDATE mail_jobs SET status = ?, next_run_at = ?, last_error = ? WHERE id = ?').run(retry ? 'scheduled' : 'failed', retry, message, job.id);
-      if (options.send) database.prepare('INSERT INTO mail_attempts (job_id, attempted_at, status, message) VALUES (?, ?, ?, ?)').run(job.id, new Date().toISOString(), 'failed', message);
+      if (options.send || process.env.MAIL_THREADING_ENABLED !== '1') database.prepare('INSERT INTO mail_attempts (job_id, attempted_at, status, message) VALUES (?, ?, ?, ?)').run(job.id, new Date().toISOString(), 'failed', message);
     }
   }
 
