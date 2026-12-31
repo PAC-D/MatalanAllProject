@@ -1057,6 +1057,51 @@ footer {
 .admin-logout:focus-visible { color: #fff; border-color: rgba(213,34,70,.65); outline: none; }
 .admin-logout-mobile { width: 38px; min-height: 38px; margin: 0; padding: 0; display: none; justify-content: center; color: var(--admin-navy); background: transparent; border-color: var(--admin-line); }
 
+/* Admin mailer: Matalan's navy, crimson and off-white operational design. */
+.dialog-backdrop { position: fixed; inset: 0; z-index: 1000; padding: 20px; display: grid; place-items: center; background: rgba(6,24,46,.72); }
+.mailer-dialog { width: min(100%, 560px); height: min(680px, calc(100dvh - 40px)); padding: 30px; position: relative; display: flex; flex-direction: column; overflow: hidden; color: var(--admin-ink); background: var(--admin-off-white); border-top: 5px solid var(--admin-red); box-shadow: 0 20px 50px rgba(6,24,46,.25); }
+.mailer-dialog h2 { margin: 8px 0 18px; color: var(--admin-navy); font: 800 1.65rem/1.2 'Manrope', sans-serif; }
+.mailer-dialog .dialog-close { width: 38px; height: 38px; position: absolute; top: 12px; right: 12px; color: var(--admin-ink); background: transparent; border: 0; font-size: 27px; cursor: pointer; }
+.mailer-dialog .dialog-close:hover { color: var(--admin-red); }
+.mailer-tabs { margin: 0 40px 12px 0; display: flex; gap: 8px; flex: none; }
+.mailer-tabs button { min-height: 40px; padding: 0 12px; color: var(--admin-navy); background: transparent; border: 1px solid var(--admin-line); font: 700 .8rem 'DM Sans', sans-serif; cursor: pointer; }
+.mailer-tabs button.is-active { color: #fff; background: var(--admin-navy); border-color: var(--admin-navy); }
+.mailer-pages { position: relative; min-height: 0; flex: 1; }
+.mailer-page { width: 100%; height: 100%; min-width: 0; padding-right: 3px; overflow-y: auto; transition: transform .25s ease, opacity .25s ease; }
+.mailer-pages:not(.show-log) .mailer-page:first-child { display: flex; flex-direction: column; overflow: hidden; }
+.mailer-pages:not(.show-log) .mailer-form { min-height: 0; flex: 1; overflow-y: auto; align-content: start; }
+.mailer-pages.show-log .mailer-page:last-child { display: flex; flex-direction: column; overflow: hidden; }
+.mailer-pages.show-log .mailer-history { min-height: 0; flex: 1; overflow-y: auto; }
+.mailer-pages:not(.show-log) .mailer-page:first-child, .mailer-pages.show-log .mailer-page:last-child { position: relative; visibility: visible; opacity: 1; transform: translateX(0); }
+.mailer-pages:not(.show-log) .mailer-page:last-child { position: absolute; inset: 0 auto auto 0; visibility: hidden; opacity: 0; transform: translateX(100%); }
+.mailer-pages.show-log .mailer-page:first-child { position: absolute; inset: 0 auto auto 0; visibility: hidden; opacity: 0; transform: translateX(-100%); }
+.mailer-form { display: grid; gap: 14px; }
+.mailer-form label { display: grid; gap: 6px; font-size: .85rem; font-weight: 700; }
+.mailer-form input, .mailer-form select, .mailer-form textarea { width: 100%; padding: 11px; color: var(--admin-ink); background: var(--admin-off-white); border: 1px solid #cbc9c3; border-radius: 0; font: 400 .9rem 'DM Sans', sans-serif; }
+.mailer-form input:focus, .mailer-form select:focus, .mailer-form textarea:focus { border-color: var(--admin-red); outline: 0; box-shadow: inset 0 0 0 2px var(--admin-red); }
+.mailer-dialog .button { min-height: 40px; padding: 0 14px; border: 1px solid var(--admin-line); border-radius: 0; font: 700 .8rem 'DM Sans', sans-serif; cursor: pointer; }
+.mailer-dialog .button-secondary { color: var(--admin-navy); background: transparent; }
+.mailer-dialog .button-primary { color: #fff; background: var(--admin-red); border-color: var(--admin-red); }
+.mailer-dialog .button:disabled { opacity: .55; cursor: not-allowed; }
+.mailer-dialog .dialog-actions { display: flex; justify-content: flex-end; gap: 10px; }
+.mailer-dialog .dialog-actions .button { min-width: 92px; }
+.mailer-dialog .dialog-actions .mailer-submit.sent { background: #316648; border-color: #316648; }
+.mailer-dialog .dialog-actions .mailer-submit.failed { background: #9c2738; border-color: #9c2738; }
+.mailer-compose-footer, .mailer-log-footer { flex: none; padding-top: 10px; border-top: 1px solid var(--admin-line); }
+.mailer-compose-footer p { margin: 0 0 8px; font-size: .8rem; }
+.mailer-log-heading { display: flex; align-items: center; justify-content: space-between; }
+.mailer-refresh { width: 34px; height: 34px; display: grid; place-items: center; color: var(--admin-navy); background: transparent; border: 1px solid var(--admin-line); cursor: pointer; }
+.mailer-refresh svg { width: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.mailer-refresh.is-refreshing svg { animation: matalan-mail-refresh .5s linear; }
+@keyframes matalan-mail-refresh { to { transform: rotate(360deg); } }
+.mailer-history { margin-top: 12px; display: grid; align-content: start; grid-auto-rows: max-content; gap: 8px; font-size: .8rem; }
+.mailer-history > div { padding: 10px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 5px; border: 1px solid var(--admin-line); }
+.mailer-history small { width: 100%; overflow-wrap: anywhere; }
+.mailer-pagination { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: .7rem; }
+.mailer-pagination .button { min-height: 30px; padding: 0 9px; font-size: .7rem; }
+.mailer-totals { margin-top: 8px; display: flex; justify-content: center; gap: 12px; font-size: .7rem; font-weight: 700; }
+@media (prefers-reduced-motion: reduce) { .mailer-page { transition: none; } .mailer-refresh.is-refreshing svg { animation: none; } }
+
 .admin-page.is-sidebar-collapsed .admin-sidebar { padding-inline: 9px; }
 .admin-page.is-sidebar-collapsed .admin-sidebar-brand {
   padding-inline: 0;

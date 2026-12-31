@@ -96,4 +96,7 @@ Guidelines:
 
 ## Change control
 
+The Admin Auto Mailer follows the same navy, crimson, off-white, square-control and DM Sans/Manrope rules. It stays in a fixed-size popup with a compact form and a separate paginated log; the form and log share one popup. The sidebar entry sits above Logout, and a mobile control remains available when the sidebar is hidden.
+
+
 The registration design is locked. Future changes should be limited to requested fields, data sources, validation, and backend behaviour unless a visual redesign is explicitly approved. Admin extensions should reuse the tokens and component patterns documented here.

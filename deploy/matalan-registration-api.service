@@ -1,0 +1,28 @@
+[Unit]
+Description=Matalan registration API
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ubuntu
+Group=ubuntu
+WorkingDirectory=/srv/matalan-projects/matalan-portal
+Environment=NODE_ENV=production
+Environment=API_HOST=127.0.0.1
+Environment=API_PORT=3100
+Environment=DATABASE_PATH=/var/lib/matalan-registration/registrations.sqlite
+Environment=MAIL_CONFIG_FILE=/var/lib/matalan-registration/pacd-registration-client-secret.txt
+Environment=MAIL_MAILBOX=info@pac-d.com
+Environment=MAIL_FROM=registration@pac-d.com
+ExecStart=/usr/local/bin/node /srv/matalan-projects/matalan-portal/server/index.js
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/matalan-registration
+
+[Install]
+WantedBy=multi-user.target

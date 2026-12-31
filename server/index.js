@@ -4,6 +4,7 @@ import { dirname } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { registrationPairs } from '../src/data/registrationOptions.js';
+import { createMailer } from './mailer.js';
 
 const host = process.env.API_HOST || '127.0.0.1';
 const port = Number(process.env.API_PORT || 3100);
@@ -344,12 +345,28 @@ function getRegistrations() {
   });
 }
 
+const mailer = createMailer(database, getRegistrations);
+
 const server = createServer(async (request, response) => {
   const url = new URL(request.url, `http://${request.headers.host || 'localhost'}`);
 
   if (request.method === 'GET' && url.pathname === '/api/health') {
     sendJson(response, 200, { ok: true });
     return;
+  }
+
+  if (url.pathname === '/api/admin/mailer') {
+    if (request.method === 'GET') { sendJson(response, 200, mailer.list(Number(url.searchParams.get('page') || 1))); return; }
+    if (request.method === 'POST') {
+      try { sendJson(response, 201, mailer.create(await readJson(request))); }
+      catch (error) { sendJson(response, 400, { error: error.message || 'Mail job could not be created.' }); }
+      return;
+    }
+    if (request.method === 'DELETE') {
+      try { mailer.cancel(String(url.searchParams.get('id') || '')); sendJson(response, 200, { cancelled: true }); }
+      catch (error) { sendJson(response, 400, { error: error.message }); }
+      return;
+    }
   }
 
   if (request.method === 'POST' && url.pathname === '/api/registrations') {
@@ -391,6 +408,7 @@ server.listen(port, host, () => {
 });
 
 function shutdown() {
+  mailer.stop();
   server.close(() => {
     database.close();
     process.exit(0);

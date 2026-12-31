@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { downloadRegistrantsExcel } from './utils/exportRegistrantsExcel';
 import { downloadRegistrationReportExcel } from './utils/exportRegistrationReportExcel';
+import AutoMailer from './AutoMailer';
 
 const matalanLogo = '/brand-assets/matalan-logo.png';
 const pacdLogo = '/brand-assets/pacd-logo.png';
@@ -134,6 +135,7 @@ export default function Admin() {
   const [query, setQuery] = useState('');
   const [selectedId, setSelectedId] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
+  const [mailerOpen, setMailerOpen] = useState(false);
   const filteredRegistrants = useMemo(() => {
     const term = query.trim().toLowerCase();
     if (!term) return registrants;
@@ -319,6 +321,10 @@ export default function Admin() {
         </nav>
 
         <div className="admin-sidebar-foot">
+          <button className="admin-logout" type="button" onClick={() => setMailerOpen(true)} aria-label="Auto Mailer" title="Auto Mailer">
+            <ReportIcon />
+            <span>Auto Mailer</span>
+          </button>
           <button className="admin-logout" type="button" onClick={handleLogout}>
             <LogoutIcon />
             <span>Logout</span>
@@ -333,6 +339,7 @@ export default function Admin() {
             <span>ADMIN</span>
           </div>
           <div className="admin-topbar-meta">
+            <button className="admin-logout admin-logout-mobile" type="button" onClick={() => setMailerOpen(true)} aria-label="Auto Mailer" title="Auto Mailer"><ReportIcon /></button>
             <button className="admin-logout admin-logout-mobile" type="button" onClick={handleLogout} aria-label="Logout">
               <LogoutIcon />
             </button>
@@ -613,6 +620,7 @@ export default function Admin() {
         </div>
         )}
       </section>
+      {mailerOpen && <AutoMailer onClose={() => setMailerOpen(false)} />}
     </main>
   );
 }
