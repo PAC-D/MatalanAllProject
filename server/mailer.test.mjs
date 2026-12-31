@@ -1,0 +1,52 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
+import { createMailer } from './mailer.js';
+
+test('each recipient gets a private thread and later reports reply to it', async () => {
+  const database = new DatabaseSync(':memory:');
+  database.exec('PRAGMA foreign_keys = ON');
+  const previousFetch = globalThis.fetch;
+  const previousEnv = [process.env.MAIL_TENANT_ID, process.env.MAIL_CLIENT_ID, process.env.MAIL_CLIENT_SECRET];
+  process.env.MAIL_TENANT_ID = 'test-tenant';
+  process.env.MAIL_CLIENT_ID = 'test-client';
+  process.env.MAIL_CLIENT_SECRET = 'test-secret';
+  const calls = [];
+  let nextId = 0;
+  globalThis.fetch = async (url, init) => {
+    if (url.includes('/oauth2/v2.0/token')) return Response.json({ access_token: 'test-token' });
+    const path = new URL(url).pathname;
+    const body = init.body ? JSON.parse(init.body) : null;
+    calls.push({ path, method: init.method, body, prefer: init.headers.Prefer });
+    if (path.endsWith('/createReplyAll') || (path.endsWith('/messages') && init.method === 'POST')) return Response.json({ id: `immutable-${++nextId}` }, { status: 201 });
+    if (path.endsWith('/attachments')) return Response.json({ id: 'attachment' }, { status: 201 });
+    if (path.endsWith('/send')) return new Response(null, { status: 202 });
+    if (init.method === 'PATCH') return Response.json({ id: 'updated' });
+    throw new Error(`Unexpected Graph request: ${path}`);
+  };
+  const mailer = createMailer(database, () => []);
+  async function waitFor(id) {
+    for (let attempt = 0; attempt < 100; attempt += 1) {
+      if (database.prepare('SELECT status FROM mail_jobs WHERE id = ?').get(id)?.status === 'sent') return;
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    assert.fail(`Mail job ${id} did not finish`);
+  }
+  try {
+    const first = mailer.create({ reportType: 'registration-report', recipients: 'one@example.com, two@example.com', scheduleType: 'now' });
+    await waitFor(first.id);
+    const second = mailer.create({ reportType: 'registration-report', recipients: 'one@example.com', scheduleType: 'now' });
+    await waitFor(second.id);
+    assert.equal(database.prepare('SELECT COUNT(*) AS n FROM mail_threads').get().n, 2);
+    assert.deepEqual(database.prepare('SELECT recipient FROM mail_attempts ORDER BY id').all().map((row) => row.recipient), ['one@example.com', 'two@example.com', 'one@example.com']);
+    assert.equal(calls.filter((call) => call.path.endsWith('/createReplyAll')).length, 1);
+    assert.ok(calls.every((call) => call.prefer === 'IdType="ImmutableId"'));
+    assert.ok(calls.filter((call) => call.path.endsWith('/messages') && call.method === 'POST').every((call) => call.body.toRecipients.length === 1));
+    assert.deepEqual(calls.find((call) => call.method === 'PATCH').body.toRecipients.map((recipient) => recipient.emailAddress.address), ['one@example.com']);
+  } finally {
+    mailer.stop();
+    database.close();
+    globalThis.fetch = previousFetch;
+    [process.env.MAIL_TENANT_ID, process.env.MAIL_CLIENT_ID, process.env.MAIL_CLIENT_SECRET] = previousEnv;
+  }
+});

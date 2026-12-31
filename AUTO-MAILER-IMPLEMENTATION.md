@@ -4,6 +4,8 @@ The admin sidebar opens a Matalan-styled popup with Auto Mailer and Mail Log vie
 
 ## Operation
 
+Each address receives its own message. The first uses subject `Matalan Daily Registration Report Update`; later reports reply in that recipient's thread with a fresh attachment. SQLite keeps the immutable Graph message ID by recipient across schedules and checkpoints accepted recipients during a partially failed run. Existing sent messages have no stored ID, so the next send starts the new thread. Mail Log shows each recipient separately. Graph acceptance remains distinct from final delivery.
+
 `Schedules` opens a second popup over Auto Mailer. It lists all pending daily/custom jobs, supports multiple schedules and editing each pending schedule, and removes a pending schedule after confirmation. Each Mail Log attempt has its own inline cross/tick deletion confirmation. Deleting an attempt changes log counts but does not remove the underlying mail job. The protected API supports `PATCH ?id=`, `DELETE ?id=` and `DELETE ?logId=`.
 
 - Recipients can be typed or uploaded from a small `.txt`/`.csv` list. Commas, spaces, semicolons and new lines are accepted; duplicates are removed. The server validates 1-50 addresses.
@@ -13,6 +15,8 @@ The admin sidebar opens a Matalan-styled popup with Auto Mailer and Mail Log vie
 - nginx must apply the same Basic Authentication as `/api/admin/registrations` to all methods on `/api/admin/mailer`. The API listens only on localhost.
 
 ## Production configuration
+
+Before deploying this change, Jason must add Exchange RBAC for Applications role `Application Mail.ReadWrite` to the existing PAC-D registration mailer app, scoped to `info@pac-d.com`, while retaining scoped `Application Mail.Send`. Do not grant tenant-wide `Mail.ReadWrite` in Entra. The same app and mailbox serve VF and Matalan; no new secret is needed. Verify a first message and a follow-up from `registration@pac-d.com` in a single recipient thread and in Sent Items.
 
 The service template is `deploy/matalan-registration-api.service`. A private copy of the PAC-D credential file belongs at `/var/lib/matalan-registration/pacd-registration-client-secret.txt` with mode `0600` and owner `ubuntu`. The service reads the tenant ID, application ID and client secret at runtime; these values are never committed. It uses its existing port 3100 and database directory.
 

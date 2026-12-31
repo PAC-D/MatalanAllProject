@@ -42,11 +42,21 @@ export function createMailer(database, getRegistrations, options = {}) {
       attempted_at TEXT NOT NULL, status TEXT NOT NULL, message TEXT NOT NULL DEFAULT ''
     );
     CREATE INDEX IF NOT EXISTS idx_mail_jobs_due ON mail_jobs(status, next_run_at);
+    CREATE TABLE IF NOT EXISTS mail_threads (
+      recipient TEXT PRIMARY KEY, message_id TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS mail_dispatches (
+      job_id TEXT NOT NULL REFERENCES mail_jobs(id) ON DELETE CASCADE,
+      run_key TEXT NOT NULL, recipient TEXT NOT NULL, status TEXT NOT NULL,
+      PRIMARY KEY (job_id, run_key, recipient)
+    );
   `);
+  if (!database.prepare('PRAGMA table_info(mail_jobs)').all().some((column) => column.name === 'run_key')) database.exec('ALTER TABLE mail_jobs ADD COLUMN run_key TEXT');
+  if (!database.prepare('PRAGMA table_info(mail_attempts)').all().some((column) => column.name === 'recipient')) database.exec("ALTER TABLE mail_attempts ADD COLUMN recipient TEXT NOT NULL DEFAULT ''");
   const list = database.prepare('SELECT * FROM mail_jobs ORDER BY created_at DESC');
   const due = database.prepare("SELECT * FROM mail_jobs WHERE status = 'scheduled' AND next_run_at <= ? ORDER BY next_run_at LIMIT 10");
   const claim = database.prepare("UPDATE mail_jobs SET status = 'sending' WHERE id = ? AND status IN ('scheduled', 'pending')");
-  const attempts = database.prepare('SELECT id, job_id AS jobId, attempted_at AS attemptedAt, status, message FROM mail_attempts ORDER BY id DESC LIMIT 10 OFFSET ?');
+  const attempts = database.prepare('SELECT id, job_id AS jobId, attempted_at AS attemptedAt, status, message, recipient FROM mail_attempts ORDER BY id DESC LIMIT 10 OFFSET ?');
   const attemptTotal = database.prepare('SELECT COUNT(*) AS total FROM mail_attempts');
   const attemptCounts = database.prepare("SELECT SUM(CASE WHEN status = 'accepted' THEN 1 ELSE 0 END) AS successful, SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) AS failed FROM mail_attempts");
   database.prepare("UPDATE mail_jobs SET status = 'scheduled', next_run_at = ? WHERE status = 'sending'").run(new Date(Date.now() + 60000).toISOString());
@@ -71,23 +81,59 @@ export function createMailer(database, getRegistrations, options = {}) {
     const generatedAt = new Date();
     const workbook = buildRegistrationReportWorkbook(getRegistrations(), generatedAt);
     const attachment = Buffer.from(workbook, 'utf8').toString('base64');
-    const response = await fetch(`https://graph.microsoft.com/v1.0/users/${encodeURIComponent(mailbox)}/sendMail`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ message: { subject: `Matalan registration report - ${localDate(generatedAt)}`, from: { emailAddress: { address: sender } }, body: { contentType: 'Text', content: `Dear Concern,\n\nPlease find the attached updated Matalan Registration Report of ${localDate(generatedAt)}.\n\nRegards,\nPAC-D` }, toRecipients: JSON.parse(job.recipients).map((address) => ({ emailAddress: { address } })), attachments: [{ '@odata.type': '#microsoft.graph.fileAttachment', name: `matalan-registration-report-${localDate(generatedAt)}.xls`, contentType: 'application/vnd.ms-excel', contentBytes: attachment }] }, saveToSentItems: true }) });
-    if (!response.ok) throw new Error(`Microsoft Graph rejected the message (${response.status}): ${(await response.text()).slice(0, 250)}`);
+    const base = `https://graph.microsoft.com/v1.0/users/${encodeURIComponent(mailbox)}/messages`;
+    const headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Prefer: 'IdType="ImmutableId"' };
+    async function graph(path, method, body) {
+      const response = await fetch(`${base}${path}`, { method, headers, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+      if (!response.ok) throw new Error(`Microsoft Graph rejected the message (${response.status}): ${(await response.text()).slice(0, 250)}`);
+      return response.status === 202 || response.status === 204 ? null : response.json();
+    }
+    const runKey = job.run_key || job.next_run_at || job.created_at;
+    const recipients = JSON.parse(job.recipients);
+    let failures = 0;
+    for (const recipient of recipients) {
+      if (database.prepare("SELECT 1 FROM mail_dispatches WHERE job_id = ? AND run_key = ? AND recipient = ? AND status = 'accepted'").get(job.id, runKey, recipient)) continue;
+      try {
+        const address = [{ emailAddress: { address: recipient } }];
+        const thread = database.prepare('SELECT message_id FROM mail_threads WHERE recipient = ?').get(recipient);
+        let draft;
+        if (thread) {
+          draft = await graph(`/${encodeURIComponent(thread.message_id)}/createReplyAll`, 'POST');
+          // A reply-all draft can include the sender. Explicitly retain only this recipient.
+          await graph(`/${encodeURIComponent(draft.id)}`, 'PATCH', { toRecipients: address, ccRecipients: [], bccRecipients: [], from: { emailAddress: { address: sender } }, body: { contentType: 'Text', content: `Dear Concern,\n\nPlease find the attached updated Matalan Registration Report of ${localDate(generatedAt)}.\n\nRegards,\nPAC-D` } });
+        } else {
+          draft = await graph('', 'POST', { subject: 'Matalan Daily Registration Report Update', from: { emailAddress: { address: sender } }, toRecipients: address, body: { contentType: 'Text', content: `Dear Concern,\n\nPlease find the attached updated Matalan Registration Report of ${localDate(generatedAt)}.\n\nRegards,\nPAC-D` } });
+        }
+        await graph(`/${encodeURIComponent(draft.id)}/attachments`, 'POST', { '@odata.type': '#microsoft.graph.fileAttachment', name: `matalan-registration-report-${localDate(generatedAt)}.xls`, contentType: 'application/vnd.ms-excel', contentBytes: attachment });
+        await graph(`/${encodeURIComponent(draft.id)}/send`, 'POST');
+        if (!thread) database.prepare('INSERT OR IGNORE INTO mail_threads (recipient, message_id) VALUES (?, ?)').run(recipient, draft.id);
+        database.prepare("INSERT INTO mail_dispatches (job_id, run_key, recipient, status) VALUES (?, ?, ?, 'accepted') ON CONFLICT(job_id, run_key, recipient) DO UPDATE SET status = 'accepted'").run(job.id, runKey, recipient);
+        database.prepare('INSERT INTO mail_attempts (job_id, attempted_at, status, message, recipient) VALUES (?, ?, ?, ?, ?)').run(job.id, new Date().toISOString(), 'accepted', 'Accepted by Microsoft Graph; final delivery is not confirmed.', recipient);
+      } catch (error) {
+        failures += 1;
+        const message = String(error.message || 'Mail delivery failed.').slice(0, 500);
+        database.prepare("INSERT INTO mail_dispatches (job_id, run_key, recipient, status) VALUES (?, ?, ?, 'failed') ON CONFLICT(job_id, run_key, recipient) DO UPDATE SET status = 'failed'").run(job.id, runKey, recipient);
+        database.prepare('INSERT INTO mail_attempts (job_id, attempted_at, status, message, recipient) VALUES (?, ?, ?, ?, ?)').run(job.id, new Date().toISOString(), 'failed', message, recipient);
+      }
+    }
+    if (failures) throw new Error(`${failures} recipient(s) could not be sent. Check Mail Log.`);
   }
 
   async function run(job) {
     if (!claim.run(job.id).changes) return;
+    const runKey = job.run_key || job.next_run_at || job.created_at;
+    database.prepare('UPDATE mail_jobs SET run_key = ? WHERE id = ?').run(runKey, job.id);
     try {
-      await (options.send || send)(job);
+      await (options.send || send)({ ...job, run_key: runKey });
       const now = new Date().toISOString();
       const next = job.schedule_type === 'daily' ? nextDaily(job.daily_time) : null;
-      database.prepare('UPDATE mail_jobs SET status = ?, next_run_at = ?, last_sent_at = ?, last_error = ? WHERE id = ?').run(next ? 'scheduled' : 'sent', next, now, '', job.id);
-      database.prepare('INSERT INTO mail_attempts (job_id, attempted_at, status, message) VALUES (?, ?, ?, ?)').run(job.id, now, 'accepted', 'Accepted by Microsoft Graph; final delivery is not confirmed.');
+      database.prepare('UPDATE mail_jobs SET status = ?, next_run_at = ?, last_sent_at = ?, last_error = ?, run_key = NULL WHERE id = ?').run(next ? 'scheduled' : 'sent', next, now, '', job.id);
+      if (options.send) database.prepare('INSERT INTO mail_attempts (job_id, attempted_at, status, message) VALUES (?, ?, ?, ?)').run(job.id, now, 'accepted', 'Accepted by Microsoft Graph; final delivery is not confirmed.');
     } catch (error) {
       const message = String(error.message || 'Mail delivery failed.').slice(0, 500);
       const retry = job.schedule_type === 'now' ? null : new Date(Date.now() + 15 * 60000).toISOString();
       database.prepare('UPDATE mail_jobs SET status = ?, next_run_at = ?, last_error = ? WHERE id = ?').run(retry ? 'scheduled' : 'failed', retry, message, job.id);
-      database.prepare('INSERT INTO mail_attempts (job_id, attempted_at, status, message) VALUES (?, ?, ?, ?)').run(job.id, new Date().toISOString(), 'failed', message);
+      if (options.send) database.prepare('INSERT INTO mail_attempts (job_id, attempted_at, status, message) VALUES (?, ?, ?, ?)').run(job.id, new Date().toISOString(), 'failed', message);
     }
   }
 
@@ -146,4 +192,3 @@ export function createMailer(database, getRegistrations, options = {}) {
   void tick();
   return { create, cancel, update, deleteAttempt, list: publicJobs, stop: () => clearInterval(timer) };
 }
-
