@@ -363,7 +363,15 @@ const server = createServer(async (request, response) => {
       return;
     }
     if (request.method === 'DELETE') {
-      try { mailer.cancel(String(url.searchParams.get('id') || '')); sendJson(response, 200, { cancelled: true }); }
+      try {
+        if (url.searchParams.has('logId')) { mailer.deleteAttempt(Number(url.searchParams.get('logId'))); sendJson(response, 200, { deleted: true }); }
+        else { mailer.cancel(String(url.searchParams.get('id') || '')); sendJson(response, 200, { cancelled: true }); }
+      }
+      catch (error) { sendJson(response, 400, { error: error.message }); }
+      return;
+    }
+    if (request.method === 'PATCH') {
+      try { mailer.update(String(url.searchParams.get('id') || ''), await readJson(request)); sendJson(response, 200, { updated: true }); }
       catch (error) { sendJson(response, 400, { error: error.message }); }
       return;
     }

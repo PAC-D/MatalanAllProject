@@ -46,7 +46,7 @@ export function createMailer(database, getRegistrations, options = {}) {
   const list = database.prepare('SELECT * FROM mail_jobs ORDER BY created_at DESC');
   const due = database.prepare("SELECT * FROM mail_jobs WHERE status = 'scheduled' AND next_run_at <= ? ORDER BY next_run_at LIMIT 10");
   const claim = database.prepare("UPDATE mail_jobs SET status = 'sending' WHERE id = ? AND status IN ('scheduled', 'pending')");
-  const attempts = database.prepare('SELECT job_id AS jobId, attempted_at AS attemptedAt, status, message FROM mail_attempts ORDER BY id DESC LIMIT 10 OFFSET ?');
+  const attempts = database.prepare('SELECT id, job_id AS jobId, attempted_at AS attemptedAt, status, message FROM mail_attempts ORDER BY id DESC LIMIT 10 OFFSET ?');
   const attemptTotal = database.prepare('SELECT COUNT(*) AS total FROM mail_attempts');
   const attemptCounts = database.prepare("SELECT SUM(CASE WHEN status = 'accepted' THEN 1 ELSE 0 END) AS successful, SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) AS failed FROM mail_attempts");
   database.prepare("UPDATE mail_jobs SET status = 'scheduled', next_run_at = ? WHERE status = 'sending'").run(new Date(Date.now() + 60000).toISOString());
@@ -97,7 +97,7 @@ export function createMailer(database, getRegistrations, options = {}) {
     try { for (const job of due.all(new Date().toISOString())) await run(job); } finally { processing = false; }
   }
 
-  function create(payload) {
+  function scheduleDetails(payload) {
     const recipients = parseRecipients(payload.recipients);
     if (payload.reportType !== 'registration-report') throw new Error('Choose the registration report.');
     if (!['now', 'daily', 'custom'].includes(payload.scheduleType)) throw new Error('Choose when to send.');
@@ -112,6 +112,11 @@ export function createMailer(database, getRegistrations, options = {}) {
       next = instant.toISOString();
       if (new Date(next).getTime() <= Date.now()) throw new Error('Choose a future date and time.');
     }
+    return { recipients, dailyTime, next };
+  }
+
+  function create(payload) {
+    const { recipients, dailyTime, next } = scheduleDetails(payload);
     if (!publicJobs().configured) throw new Error('Microsoft 365 mail credentials are not configured yet.');
     const id = randomUUID();
     database.prepare('INSERT INTO mail_jobs (id, report_type, recipients, schedule_type, daily_time, next_run_at, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(id, payload.reportType, JSON.stringify(recipients), payload.scheduleType, dailyTime, next, next ? 'scheduled' : 'pending', new Date().toISOString());
@@ -124,9 +129,21 @@ export function createMailer(database, getRegistrations, options = {}) {
     if (!result.changes) throw new Error('Scheduled mail was not found or has already started.');
   }
 
+  function update(id, payload) {
+    if (!['daily', 'custom'].includes(payload.scheduleType)) throw new Error('Only scheduled mail can be edited.');
+    const { recipients, dailyTime, next } = scheduleDetails(payload);
+    const result = database.prepare("UPDATE mail_jobs SET recipients = ?, schedule_type = ?, daily_time = ?, next_run_at = ?, last_error = '' WHERE id = ? AND status = 'scheduled'").run(JSON.stringify(recipients), payload.scheduleType, dailyTime, next, id);
+    if (!result.changes) throw new Error('Scheduled mail was not found or has already started.');
+  }
+
+  function deleteAttempt(id) {
+    if (!Number.isSafeInteger(id) || id < 1) throw new Error('Choose a valid mail log entry.');
+    if (!database.prepare('DELETE FROM mail_attempts WHERE id = ?').run(id).changes) throw new Error('Mail log entry was not found.');
+  }
+
   const timer = setInterval(() => void tick().catch((error) => process.stderr.write(`Mail scheduler: ${error.message}\n`)), 30000);
   timer.unref();
   void tick();
-  return { create, cancel, list: publicJobs, stop: () => clearInterval(timer) };
+  return { create, cancel, update, deleteAttempt, list: publicJobs, stop: () => clearInterval(timer) };
 }
 

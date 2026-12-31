@@ -4,6 +4,8 @@ The admin sidebar opens a Matalan-styled popup with Auto Mailer and Mail Log vie
 
 ## Operation
 
+`Schedules` opens a second popup over Auto Mailer. It lists all pending daily/custom jobs, supports multiple schedules and editing each pending schedule, and removes a pending schedule after confirmation. Each Mail Log attempt has its own inline cross/tick deletion confirmation. Deleting an attempt changes log counts but does not remove the underlying mail job. The protected API supports `PATCH ?id=`, `DELETE ?id=` and `DELETE ?logId=`.
+
 - Recipients can be typed or uploaded from a small `.txt`/`.csv` list. Commas, spaces, semicolons and new lines are accepted; duplicates are removed. The server validates 1-50 addresses.
 - Send now, a one-time custom date/time and a daily time are available. All schedule inputs use Asia/Dhaka. The report is generated when the job runs, so it contains the latest registrations.
 - SQLite stores jobs and attempts alongside Matalan registrations. The log shows ten attempts per page, accepted/failed submission totals, a refresh control and pending scheduled jobs. Scheduled jobs can be cancelled.

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import MailSchedules from './MailSchedules';
 
 function formatMailerDate(value) {
   if (!value) return '—';
@@ -18,6 +19,8 @@ export default function AutoMailer({ onClose }) {
   const [view, setView] = useState('mailer');
   const [logPage, setLogPage] = useState(1);
   const [refreshing, setRefreshing] = useState(false);
+  const [schedulesOpen, setSchedulesOpen] = useState(false);
+  const [confirmLogId, setConfirmLogId] = useState(null);
   async function refresh(page = logPage) {
     setRefreshing(true);
     try {
@@ -73,9 +76,17 @@ export default function AutoMailer({ onClose }) {
     setHistory(await (await fetch('/api/admin/mailer')).json());
   }
 
+  async function deleteLog(id) {
+    const response = await fetch(`/api/admin/mailer?logId=${encodeURIComponent(id)}`, { method: 'DELETE' });
+    const result = await response.json();
+    if (!response.ok) { setStatus(result.error || 'Log entry could not be deleted.'); return; }
+    setConfirmLogId(null);
+    await refresh(logPage > 1 && history?.attempts?.length === 1 ? logPage - 1 : logPage);
+  }
+
   return <div className="dialog-backdrop" role="presentation"><section className="dialog mailer-dialog" role="dialog" aria-modal="true" aria-labelledby="mailer-title">
     <button type="button" className="dialog-close" aria-label="Close Auto Mailer" onClick={onClose}>×</button>
-    <div className="mailer-tabs"><button type="button" className={view === 'mailer' ? 'is-active' : ''} onClick={() => setView('mailer')}>Auto Mailer</button><button type="button" className={view === 'log' ? 'is-active' : ''} onClick={() => { setView('log'); void refresh(1); }}>Mail Log</button></div>
+    <div className="mailer-tabs"><button type="button" className={view === 'mailer' ? 'is-active' : ''} onClick={() => setView('mailer')}>Auto Mailer</button><button type="button" className={view === 'log' ? 'is-active' : ''} onClick={() => { setView('log'); void refresh(1); }}>Mail Log</button><button type="button" onClick={() => setSchedulesOpen(true)}>Schedules</button></div>
     <div className={`mailer-pages ${view === 'log' ? 'show-log' : ''}`}><div className="mailer-page"><h2 id="mailer-title">Auto Mailer</h2>
     <form id="mailer-form" onSubmit={submit} className="mailer-form">
       <label>What to send<select value="registration-report" disabled><option value="registration-report">Registration report (.xls)</option></select></label>
@@ -87,10 +98,11 @@ export default function AutoMailer({ onClose }) {
     </form>
     <footer className="mailer-compose-footer">{history?.configured === false && <p role="status">Microsoft 365 credentials are not configured on the server yet.</p>}{status && <p role="status">{status}</p>}<div className="dialog-actions"><button className="button button-secondary" type="button" onClick={onClose}>Close</button><button className={`button button-primary mailer-submit ${sendState}`} type="submit" form="mailer-form" disabled={busy || Boolean(activeJobId) || history?.configured === false}>{scheduleType !== 'now' ? busy ? 'Saving...' : 'Schedule mail' : sendState === 'sending' ? 'Sending...' : sendState === 'sent' ? 'Sent' : sendState === 'failed' ? 'Failed' : 'Send now'}</button></div></footer>
     </div><div className="mailer-page"><div className="mailer-log-heading"><h2>Mail Log</h2><button className={`mailer-refresh ${refreshing ? 'is-refreshing' : ''}`} type="button" aria-label="Refresh mail log" title="Refresh" onClick={() => refresh()}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.5 6M20 4v7h-7" /></svg></button></div>
-    <div className="mailer-history">{history?.attempts?.length ? history.attempts.map((attempt, index) => <div key={`${attempt.jobId}-${attempt.attemptedAt}-${index}`}><span>{formatMailerDate(attempt.attemptedAt)}</span><span>{attempt.status === 'accepted' ? 'Accepted' : 'Failed'}</span><small>{history.jobs.find((job) => job.id === attempt.jobId)?.recipients.join(', ')}</small>{attempt.status === 'failed' && <small>{attempt.message}</small>}</div>) : <p>No mail attempts yet.</p>}{logPage === 1 && history?.jobs?.filter((job) => job.status === 'scheduled').map((job) => <div key={job.id}><span>{job.scheduleType === 'daily' ? `Daily ${job.dailyTime}` : formatMailerDate(job.nextRunAt)}</span><span>Scheduled</span><small>{job.recipients.join(', ')}</small><button className="button button-secondary" type="button" onClick={() => cancelJob(job.id)}>Cancel</button></div>)}</div>
+    <div className="mailer-history">{history?.attempts?.length ? history.attempts.map((attempt, index) => <div key={`${attempt.jobId}-${attempt.attemptedAt}-${index}`}><span>{formatMailerDate(attempt.attemptedAt)}</span><span>{attempt.status === 'accepted' ? 'Accepted' : 'Failed'}</span><small>{history.jobs.find((job) => job.id === attempt.jobId)?.recipients.join(', ')}</small>{attempt.status === 'failed' && <small>{attempt.message}</small>}<div className="mailer-log-actions">{confirmLogId === attempt.id ? <><button className="mailer-icon-button" type="button" aria-label="Cancel deletion" onClick={() => setConfirmLogId(null)}>x</button><button className="mailer-icon-button" type="button" aria-label="Confirm log deletion" onClick={() => deleteLog(attempt.id)}>✓</button></> : <button className="mailer-icon-button" type="button" aria-label="Delete log entry" onClick={() => setConfirmLogId(attempt.id)}>x</button>}</div></div>) : <p>No mail attempts yet.</p>}</div>
     <footer className="mailer-log-footer"><div className="mailer-pagination"><button type="button" className="button button-secondary" disabled={logPage <= 1 || refreshing} onClick={() => refresh(logPage - 1)}>Previous</button><span>{logPage} / {history?.totalPages || 1}</span><button type="button" className="button button-secondary" disabled={logPage >= (history?.totalPages || 1) || refreshing} onClick={() => refresh(logPage + 1)}>Next</button></div>
     <div className="mailer-totals"><span>Accepted: {history?.counts?.successful || 0}</span><span>Failed: {history?.counts?.failed || 0}</span></div></footer>
     </div></div>
+    {schedulesOpen && <MailSchedules jobs={history?.jobs || []} onClose={() => setSchedulesOpen(false)} onRefresh={() => refresh(logPage)} />}
   </section></div>;
 }
 

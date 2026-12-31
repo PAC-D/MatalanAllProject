@@ -1087,7 +1087,7 @@ footer {
 .mailer-dialog .dialog-actions .button { min-width: 92px; }
 .mailer-dialog .dialog-actions .mailer-submit.sent { background: #316648; border-color: #316648; }
 .mailer-dialog .dialog-actions .mailer-submit.failed { background: #9c2738; border-color: #9c2738; }
-.mailer-compose-footer, .mailer-log-footer { flex: none; padding-top: 10px; border-top: 1px solid var(--admin-line); }
+.mailer-compose-footer, .mailer-log-footer { min-height: 0; padding: 10px 0 0; flex: none; display: block; color: var(--admin-ink); border-top: 1px solid var(--admin-line); font-size: inherit; letter-spacing: normal; }
 .mailer-compose-footer p { margin: 0 0 8px; font-size: .8rem; }
 .mailer-log-heading { display: flex; align-items: center; justify-content: space-between; }
 .mailer-refresh { width: 34px; height: 34px; display: grid; place-items: center; color: var(--admin-navy); background: transparent; border: 1px solid var(--admin-line); cursor: pointer; }
@@ -1100,6 +1100,23 @@ footer {
 .mailer-pagination { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: .7rem; }
 .mailer-pagination .button { min-height: 30px; padding: 0 9px; font-size: .7rem; }
 .mailer-totals { margin-top: 8px; display: flex; justify-content: center; gap: 12px; font-size: .7rem; font-weight: 700; }
+.mailer-tabs button:last-child { margin-left: auto; }
+.mailer-log-actions { width: 100%; display: flex; justify-content: flex-end; gap: 4px; }
+.mailer-icon-button { width: 28px; height: 28px; padding: 0; display: grid; place-items: center; color: var(--admin-navy); background: transparent; border: 1px solid var(--admin-line); font: 700 15px/1 Arial, sans-serif; cursor: pointer; }
+.mailer-icon-button:hover { border-color: var(--admin-red); }
+.mailer-schedule-backdrop { position: fixed; inset: 0; z-index: 1100; padding: 20px; display: grid; place-items: center; background: rgba(6,24,46,.72); }
+.mailer-schedule-dialog { width: min(100%, 500px); max-height: min(600px, calc(100dvh - 40px)); padding: 30px; position: relative; display: flex; flex-direction: column; color: var(--admin-ink); background: var(--admin-off-white); border-top: 5px solid var(--admin-red); }
+.mailer-schedule-dialog h2 { margin: 0 36px 20px 0; color: var(--admin-navy); font: 800 1.45rem 'Manrope', sans-serif; }
+.schedule-close { position: absolute; top: 12px; right: 12px; }
+.schedule-add, .schedule-actions button, .schedule-row-actions button:not(.mailer-icon-button) { min-height: 34px; padding: 0 11px; color: var(--admin-navy); background: transparent; border: 1px solid var(--admin-line); font: 700 .75rem 'DM Sans', sans-serif; cursor: pointer; }
+.schedule-add { align-self: flex-start; }
+.schedule-list { min-height: 0; margin-top: 14px; display: grid; align-content: start; gap: 8px; overflow-y: auto; }
+.schedule-row { padding: 11px; display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; border: 1px solid var(--admin-line); }
+.schedule-row div:first-child { min-width: 0; display: grid; gap: 5px; }
+.schedule-row small { overflow-wrap: anywhere; }
+.schedule-row-actions, .schedule-actions { display: flex; gap: 5px; flex: none; }
+.schedule-form { overflow-y: auto; }
+.schedule-actions { margin-top: 6px; justify-content: flex-end; }
 @media (prefers-reduced-motion: reduce) { .mailer-page { transition: none; } .mailer-refresh.is-refreshing svg { animation: none; } }
 
 .admin-page.is-sidebar-collapsed .admin-sidebar { padding-inline: 9px; }
