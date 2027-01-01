@@ -21,6 +21,7 @@ export default function AutoMailer({ onClose }) {
   const [refreshing, setRefreshing] = useState(false);
   const [schedulesOpen, setSchedulesOpen] = useState(false);
   const [confirmLogId, setConfirmLogId] = useState(null);
+  const [resendingId, setResendingId] = useState(null);
   async function refresh(page = logPage) {
     setRefreshing(true);
     try {
@@ -84,6 +85,20 @@ export default function AutoMailer({ onClose }) {
     await refresh(logPage > 1 && history?.attempts?.length === 1 ? logPage - 1 : logPage);
   }
 
+  async function resend(attempt) {
+    if (/\b50[234]\b|timeout/i.test(attempt.message) && !window.confirm('This message may already have been sent. Check Sent Items before resending. Send again?')) return;
+    setResendingId(attempt.id);
+    setStatus('');
+    try {
+      const response = await fetch(`/api/admin/mailer?retryId=${encodeURIComponent(attempt.id)}`, { method: 'POST' });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Mail could not be resent.');
+      setActiveJobId(result.id);
+      await refresh(logPage);
+    } catch (error) { setStatus(error.message); }
+    finally { setResendingId(null); }
+  }
+
   return <div className="dialog-backdrop" role="presentation"><section className="dialog mailer-dialog" role="dialog" aria-modal="true" aria-labelledby="mailer-title">
     <button type="button" className="dialog-close" aria-label="Close Auto Mailer" onClick={onClose}>×</button>
     <div className="mailer-tabs"><button type="button" className={view === 'mailer' ? 'is-active' : ''} onClick={() => setView('mailer')}>Auto Mailer</button><button type="button" className={view === 'log' ? 'is-active' : ''} onClick={() => { setView('log'); void refresh(1); }}>Mail Log</button><button type="button" onClick={() => setSchedulesOpen(true)}>Schedules</button></div>
@@ -98,7 +113,7 @@ export default function AutoMailer({ onClose }) {
     </form>
     <footer className="mailer-compose-footer">{history?.configured === false && <p role="status">Microsoft 365 credentials are not configured on the server yet.</p>}{status && <p role="status">{status}</p>}<div className="dialog-actions"><button className="button button-secondary" type="button" onClick={onClose}>Close</button><button className={`button button-primary mailer-submit ${sendState}`} type="submit" form="mailer-form" disabled={busy || Boolean(activeJobId) || history?.configured === false}>{scheduleType !== 'now' ? busy ? 'Saving...' : 'Schedule mail' : sendState === 'sending' ? 'Sending...' : sendState === 'sent' ? 'Sent' : sendState === 'failed' ? 'Failed' : 'Send now'}</button></div></footer>
     </div><div className="mailer-page"><div className="mailer-log-heading"><h2>Mail Log</h2><button className={`mailer-refresh ${refreshing ? 'is-refreshing' : ''}`} type="button" aria-label="Refresh mail log" title="Refresh" onClick={() => refresh()}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.5 6M20 4v7h-7" /></svg></button></div>
-    <div className="mailer-history">{history?.attempts?.length ? history.attempts.map((attempt, index) => <div key={`${attempt.jobId}-${attempt.attemptedAt}-${index}`}><span>{formatMailerDate(attempt.attemptedAt)}</span><span>{attempt.status === 'accepted' ? 'Accepted' : 'Failed'}</span><small>{attempt.recipient || history.jobs.find((job) => job.id === attempt.jobId)?.recipients.join(', ')}</small>{attempt.status === 'failed' && <small>{attempt.message}</small>}<div className="mailer-log-actions">{confirmLogId === attempt.id ? <><button className="mailer-icon-button" type="button" aria-label="Cancel deletion" onClick={() => setConfirmLogId(null)}>x</button><button className="mailer-icon-button" type="button" aria-label="Confirm log deletion" onClick={() => deleteLog(attempt.id)}>✓</button></> : <button className="mailer-icon-button" type="button" aria-label="Delete log entry" onClick={() => setConfirmLogId(attempt.id)}>x</button>}</div></div>) : <p>No mail attempts yet.</p>}</div>
+    <div className="mailer-history">{history?.attempts?.length ? history.attempts.map((attempt, index) => <div key={`${attempt.jobId}-${attempt.attemptedAt}-${index}`}><span>{formatMailerDate(attempt.attemptedAt)}</span><span>{attempt.status === 'accepted' ? 'Accepted' : 'Failed'}</span><small>{attempt.recipient || history.jobs.find((job) => job.id === attempt.jobId)?.recipients.join(', ')}</small>{attempt.status === 'failed' && <small>{attempt.message}</small>}<div className="mailer-log-actions">{attempt.canRetry && <button className="mailer-resend-button" type="button" disabled={resendingId === attempt.id} onClick={() => resend(attempt)}>{resendingId === attempt.id ? "Sending..." : "Try resend"}</button>}{confirmLogId === attempt.id ? <><button className="mailer-icon-button" type="button" aria-label="Cancel deletion" onClick={() => setConfirmLogId(null)}>x</button><button className="mailer-icon-button" type="button" aria-label="Confirm log deletion" onClick={() => deleteLog(attempt.id)}>✓</button></> : <button className="mailer-icon-button" type="button" aria-label="Delete log entry" onClick={() => setConfirmLogId(attempt.id)}>x</button>}</div></div>) : <p>No mail attempts yet.</p>}</div>
     <footer className="mailer-log-footer"><div className="mailer-pagination"><button type="button" className="button button-secondary" disabled={logPage <= 1 || refreshing} onClick={() => refresh(logPage - 1)}>Previous</button><span>{logPage} / {history?.totalPages || 1}</span><button type="button" className="button button-secondary" disabled={logPage >= (history?.totalPages || 1) || refreshing} onClick={() => refresh(logPage + 1)}>Next</button></div>
     <div className="mailer-totals"><span>Accepted: {history?.counts?.successful || 0}</span><span>Failed: {history?.counts?.failed || 0}</span></div></footer>
     </div></div>

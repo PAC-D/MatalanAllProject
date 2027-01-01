@@ -358,7 +358,7 @@ const server = createServer(async (request, response) => {
   if (url.pathname === '/api/admin/mailer') {
     if (request.method === 'GET') { sendJson(response, 200, mailer.list(Number(url.searchParams.get('page') || 1))); return; }
     if (request.method === 'POST') {
-      try { sendJson(response, 201, mailer.create(await readJson(request))); }
+      try { sendJson(response, 201, url.searchParams.has('retryId') ? mailer.retryAttempt(Number(url.searchParams.get('retryId'))) : mailer.create(await readJson(request))); }
       catch (error) { sendJson(response, 400, { error: error.message || 'Mail job could not be created.' }); }
       return;
     }

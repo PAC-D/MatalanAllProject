@@ -53,13 +53,19 @@ export function createMailer(database, getRegistrations, options = {}) {
   `);
   if (!database.prepare('PRAGMA table_info(mail_jobs)').all().some((column) => column.name === 'run_key')) database.exec('ALTER TABLE mail_jobs ADD COLUMN run_key TEXT');
   if (!database.prepare('PRAGMA table_info(mail_attempts)').all().some((column) => column.name === 'recipient')) database.exec("ALTER TABLE mail_attempts ADD COLUMN recipient TEXT NOT NULL DEFAULT ''");
+  if (!database.prepare('PRAGMA table_info(mail_attempts)').all().some((column) => column.name === 'retry_job_id')) database.exec('ALTER TABLE mail_attempts ADD COLUMN retry_job_id TEXT');
   const list = database.prepare('SELECT * FROM mail_jobs ORDER BY created_at DESC');
   const due = database.prepare("SELECT * FROM mail_jobs WHERE status = 'scheduled' AND next_run_at <= ? ORDER BY next_run_at LIMIT 10");
   const claim = database.prepare("UPDATE mail_jobs SET status = 'sending' WHERE id = ? AND status IN ('scheduled', 'pending')");
-  const attempts = database.prepare('SELECT id, job_id AS jobId, attempted_at AS attemptedAt, status, message, recipient FROM mail_attempts ORDER BY id DESC LIMIT 10 OFFSET ?');
+  const attempts = database.prepare('SELECT id, job_id AS jobId, attempted_at AS attemptedAt, status, message, recipient, retry_job_id AS retryJobId FROM mail_attempts ORDER BY id DESC LIMIT 10 OFFSET ?');
+  const newerAccepted = database.prepare("SELECT 1 FROM mail_attempts WHERE job_id = ? AND id > ? AND status = 'accepted' AND (recipient = ? OR recipient = '' OR ? = '') LIMIT 1");
   const attemptTotal = database.prepare('SELECT COUNT(*) AS total FROM mail_attempts');
   const attemptCounts = database.prepare("SELECT SUM(CASE WHEN status = 'accepted' THEN 1 ELSE 0 END) AS successful, SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) AS failed FROM mail_attempts");
-  database.prepare("UPDATE mail_jobs SET status = 'scheduled', next_run_at = ? WHERE status = 'sending'").run(new Date(Date.now() + 60000).toISOString());
+  for (const interrupted of database.prepare("SELECT * FROM mail_jobs WHERE status = 'sending'").all()) {
+    const next = interrupted.schedule_type === 'daily' ? nextDaily(interrupted.daily_time) : null;
+    database.prepare('UPDATE mail_jobs SET status = ?, next_run_at = ?, run_key = NULL, last_error = ? WHERE id = ?').run(next ? 'scheduled' : 'failed', next, 'Previous send was interrupted; delivery is unconfirmed. Check Sent Items.', interrupted.id);
+    database.prepare('INSERT INTO mail_attempts (job_id, attempted_at, status, message) VALUES (?, ?, ?, ?)').run(interrupted.id, new Date().toISOString(), 'failed', 'Previous send was interrupted; delivery is unconfirmed. Check Sent Items.');
+  }
   let processing = false;
 
   function publicJobs(page = 1) {
@@ -67,7 +73,7 @@ export function createMailer(database, getRegistrations, options = {}) {
     const counts = attemptCounts.get();
     const safePage = Number.isInteger(page) && page > 0 ? Math.min(page, 100000) : 1;
     const total = attemptTotal.get().total;
-    return { jobs: list.all().map((job) => ({ id: job.id, reportType: job.report_type, recipients: JSON.parse(job.recipients), scheduleType: job.schedule_type, dailyTime: job.daily_time, nextRunAt: job.next_run_at, status: job.status, lastSentAt: job.last_sent_at, lastError: job.last_error })), attempts: attempts.all((safePage - 1) * 10), page: safePage, totalPages: Math.max(1, Math.ceil(total / 10)), counts: { successful: counts.successful || 0, failed: counts.failed || 0 }, timeZone: zone, configured: Boolean(options.configured ?? (access.tenant && access.client && access.secret)) };
+    return { jobs: list.all().map((job) => ({ id: job.id, reportType: job.report_type, recipients: JSON.parse(job.recipients), scheduleType: job.schedule_type, dailyTime: job.daily_time, nextRunAt: job.next_run_at, status: job.status, lastSentAt: job.last_sent_at, lastError: job.last_error })), attempts: attempts.all((safePage - 1) * 10).map((attempt) => ({ ...attempt, canRetry: attempt.status === 'failed' && !attempt.retryJobId && !attempt.message.startsWith('Previous send was interrupted') && !newerAccepted.get(attempt.jobId, attempt.id, attempt.recipient, attempt.recipient) })), page: safePage, totalPages: Math.max(1, Math.ceil(total / 10)), counts: { successful: counts.successful || 0, failed: counts.failed || 0 }, timeZone: zone, configured: Boolean(options.configured ?? (access.tenant && access.client && access.secret)) };
   }
 
   async function send(job) {
@@ -84,7 +90,7 @@ export function createMailer(database, getRegistrations, options = {}) {
     const attachment = Buffer.from(workbook, 'utf8').toString('base64');
     if (process.env.MAIL_THREADING_ENABLED !== '1') {
       const response = await fetch(`https://graph.microsoft.com/v1.0/users/${encodeURIComponent(mailbox)}/sendMail`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ message: { subject: `Matalan registration report - ${localDate(generatedAt)}`, from: { emailAddress: { address: sender } }, body: { contentType: 'Text', content: mailBody }, toRecipients: JSON.parse(job.recipients).map((address) => ({ emailAddress: { address } })), attachments: [{ '@odata.type': '#microsoft.graph.fileAttachment', name: `matalan-registration-report-${localDate(generatedAt)}.xls`, contentType: 'application/vnd.ms-excel', contentBytes: attachment }] }, saveToSentItems: true }) });
-      if (!response.ok) throw new Error(`Microsoft Graph rejected the message (${response.status}): ${(await response.text()).slice(0, 250)}`);
+      if (!response.ok) throw new Error(response.status >= 500 ? `Microsoft Graph returned ${response.status}; delivery is unconfirmed. Check Sent Items before resending.` : `Microsoft Graph rejected the message (${response.status}): ${(await response.text()).slice(0, 250)}`);
       database.prepare('INSERT INTO mail_attempts (job_id, attempted_at, status, message) VALUES (?, ?, ?, ?)').run(job.id, new Date().toISOString(), 'accepted', 'Accepted by Microsoft Graph; final delivery is not confirmed.');
       return;
     }
@@ -92,7 +98,7 @@ export function createMailer(database, getRegistrations, options = {}) {
     const headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Prefer: 'IdType="ImmutableId"' };
     async function graph(path, method, body) {
       const response = await fetch(`${base}${path}`, { method, headers, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
-      if (!response.ok) throw new Error(`Microsoft Graph rejected the message (${response.status}): ${(await response.text()).slice(0, 250)}`);
+      if (!response.ok) throw new Error(response.status >= 500 ? `Microsoft Graph returned ${response.status}; delivery is unconfirmed. Check Sent Items before resending.` : `Microsoft Graph rejected the message (${response.status}): ${(await response.text()).slice(0, 250)}`);
       return response.status === 202 || response.status === 204 ? null : response.json();
     }
     const runKey = job.run_key || job.next_run_at || job.created_at;
@@ -138,8 +144,8 @@ export function createMailer(database, getRegistrations, options = {}) {
       if (options.send) database.prepare('INSERT INTO mail_attempts (job_id, attempted_at, status, message) VALUES (?, ?, ?, ?)').run(job.id, now, 'accepted', 'Accepted by Microsoft Graph; final delivery is not confirmed.');
     } catch (error) {
       const message = String(error.message || 'Mail delivery failed.').slice(0, 500);
-      const retry = job.schedule_type === 'now' ? null : new Date(Date.now() + 15 * 60000).toISOString();
-      database.prepare('UPDATE mail_jobs SET status = ?, next_run_at = ?, last_error = ? WHERE id = ?').run(retry ? 'scheduled' : 'failed', retry, message, job.id);
+      const next = job.schedule_type === 'daily' ? nextDaily(job.daily_time) : null;
+      database.prepare('UPDATE mail_jobs SET status = ?, next_run_at = ?, last_error = ?, run_key = NULL WHERE id = ?').run(next ? 'scheduled' : 'failed', next, message, job.id);
       if (options.send || process.env.MAIL_THREADING_ENABLED !== '1') database.prepare('INSERT INTO mail_attempts (job_id, attempted_at, status, message) VALUES (?, ?, ?, ?)').run(job.id, new Date().toISOString(), 'failed', message);
     }
   }
@@ -194,8 +200,24 @@ export function createMailer(database, getRegistrations, options = {}) {
     if (!database.prepare('DELETE FROM mail_attempts WHERE id = ?').run(id).changes) throw new Error('Mail log entry was not found.');
   }
 
-  const timer = setInterval(() => void tick().catch((error) => process.stderr.write(`Mail scheduler: ${error.message}\n`)), 30000);
+  function retryAttempt(id) {
+    if (!Number.isSafeInteger(id) || id < 1) throw new Error('Choose a valid failed mail entry.');
+    const attempt = database.prepare('SELECT a.*, j.report_type, j.recipients FROM mail_attempts a JOIN mail_jobs j ON j.id = a.job_id WHERE a.id = ?').get(id);
+    if (!attempt || attempt.status !== 'failed' || attempt.retry_job_id || attempt.message.startsWith('Previous send was interrupted') || newerAccepted.get(attempt.job_id, id, attempt.recipient, attempt.recipient)) throw new Error('This mail entry can no longer be resent.');
+    const recipients = attempt.recipient ? [attempt.recipient] : JSON.parse(attempt.recipients);
+    const newId = randomUUID();
+    database.exec('BEGIN IMMEDIATE');
+    try {
+      database.prepare('INSERT INTO mail_jobs (id, report_type, recipients, schedule_type, daily_time, next_run_at, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(newId, attempt.report_type, JSON.stringify(recipients), 'now', '', null, 'pending', new Date().toISOString());
+      database.prepare('UPDATE mail_attempts SET retry_job_id = ? WHERE id = ?').run(newId, id);
+      database.exec('COMMIT');
+    } catch (error) { database.exec('ROLLBACK'); throw error; }
+    void run(database.prepare('SELECT * FROM mail_jobs WHERE id = ?').get(newId));
+    return { id: newId };
+  }
+
+  const timer = setInterval(() => void tick().catch((error) => process.stderr.write(`Mail scheduler: ${error.message}\n`)), options.tickIntervalMs ?? 30000);
   timer.unref();
   void tick();
-  return { create, cancel, update, deleteAttempt, list: publicJobs, stop: () => clearInterval(timer) };
+  return { create, cancel, update, deleteAttempt, retryAttempt, list: publicJobs, stop: () => clearInterval(timer) };
 }

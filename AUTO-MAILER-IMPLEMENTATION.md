@@ -19,7 +19,9 @@ Each address receives its own message. The first uses subject `Matalan Daily Reg
 
 Before enabling threads, Jason must add Exchange RBAC for Applications role `Application Mail.ReadWrite` to the existing PAC-D registration mailer app, scoped to `info@pac-d.com`, while retaining scoped `Application Mail.Send`. Do not grant tenant-wide `Mail.ReadWrite` in Entra. The same app and mailbox serve VF and Matalan; no new secret is needed. Verify a first message and a follow-up from `registration@pac-d.com` in a single recipient thread and in Sent Items.
 
-The production service leaves `MAIL_THREADING_ENABLED` unset while the grant is pending, so the original `sendMail` path continues to deliver reports. After a Graph mailbox-read check succeeds, set `MAIL_THREADING_ENABLED=1` in the Matalan service, restart it and test two messages to one recipient. The read check returned `403 ErrorAccessDenied` on 31 December 2026.
+The mailbox-read check returned `403 ErrorAccessDenied` on 31 December 2026 and HTTP 200 on 1 January 2027. The production service now enables `MAIL_THREADING_ENABLED=1`; removing the flag restores the original `sendMail` path.
+
+Graph 5xx responses can be ambiguous: a message may be sent despite a failed response. Failed runs are never retried automatically. Daily schedules continue at the next daily time. Failed Mail Log entries offer `Try resend` unless a later accepted attempt exists for the same recipient or that entry was already retried. A 5xx retry prompts the admin to check Sent Items first. Interrupted in-flight jobs are marked unconfirmed rather than restarted automatically.
 
 The service template is `deploy/matalan-registration-api.service`. A private copy of the PAC-D credential file belongs at `/var/lib/matalan-registration/pacd-registration-client-secret.txt` with mode `0600` and owner `ubuntu`. The service reads the tenant ID, application ID and client secret at runtime; these values are never committed. It uses its existing port 3100 and database directory.
 

@@ -87,3 +87,31 @@ test('send-only configuration keeps the existing report delivery active', async 
     [process.env.MAIL_TENANT_ID, process.env.MAIL_CLIENT_ID, process.env.MAIL_CLIENT_SECRET, process.env.MAIL_THREADING_ENABLED] = previousEnv;
   }
 });
+
+test('a failed daily send waits for the next day and can be resent once by hand', async () => {
+  const database = new DatabaseSync(':memory:');
+  database.exec('PRAGMA foreign_keys = ON');
+  let sends = 0;
+  const mailer = createMailer(database, () => [], { configured: true, tickIntervalMs: 10, send: async () => { sends += 1; if (sends === 1) throw new Error('Graph 504: outcome unknown'); } });
+  try {
+    const job = mailer.create({ reportType: 'registration-report', recipients: 'one@example.com', scheduleType: 'daily', dailyTime: '06:00' });
+    database.prepare('UPDATE mail_jobs SET next_run_at = ? WHERE id = ?').run(new Date(Date.now() - 1000).toISOString(), job.id);
+    for (let attempt = 0; attempt < 100 && sends < 1; attempt += 1) await new Promise((resolve) => setTimeout(resolve, 10));
+    const failed = database.prepare("SELECT id FROM mail_attempts WHERE status = 'failed'").get();
+    assert.ok(failed);
+    assert.equal(database.prepare('SELECT status FROM mail_jobs WHERE id = ?').get(job.id).status, 'scheduled');
+    assert.ok(Date.parse(database.prepare('SELECT next_run_at FROM mail_jobs WHERE id = ?').get(job.id).next_run_at) > Date.now() + 60000);
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    assert.equal(sends, 1);
+    assert.equal(mailer.list().attempts.find((attempt) => attempt.id === failed.id).canRetry, true);
+    const retry = mailer.retryAttempt(failed.id);
+    for (let attempt = 0; attempt < 100 && database.prepare('SELECT status FROM mail_jobs WHERE id = ?').get(retry.id)?.status !== 'sent'; attempt += 1) await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.equal(sends, 2);
+    assert.equal(mailer.list().attempts.find((attempt) => attempt.id === failed.id).canRetry, false);
+    assert.throws(() => mailer.retryAttempt(failed.id), /can no longer be resent/);
+    const laterFailure = database.prepare("INSERT INTO mail_attempts (job_id, attempted_at, status, message) VALUES (?, ?, 'failed', 'Graph 504')").run(job.id, new Date().toISOString()).lastInsertRowid;
+    database.prepare("INSERT INTO mail_attempts (job_id, attempted_at, status, message) VALUES (?, ?, 'accepted', 'Accepted')").run(job.id, new Date().toISOString());
+    assert.equal(mailer.list().attempts.find((attempt) => attempt.id === Number(laterFailure)).canRetry, false);
+    assert.throws(() => mailer.retryAttempt(Number(laterFailure)), /can no longer be resent/);
+  } finally { mailer.stop(); database.close(); }
+});

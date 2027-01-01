@@ -1102,6 +1102,8 @@ footer {
 .mailer-totals { margin-top: 8px; display: flex; justify-content: center; gap: 12px; font-size: .7rem; font-weight: 700; }
 .mailer-tabs button:last-child { margin-left: auto; }
 .mailer-log-actions { width: 100%; display: flex; justify-content: flex-end; gap: 4px; }
+.mailer-resend-button { min-height: 28px; padding: 0 8px; color: var(--admin-navy); background: transparent; border: 1px solid var(--admin-line); font: 700 .7rem 'DM Sans', sans-serif; cursor: pointer; }
+.mailer-resend-button:disabled { opacity: .55; cursor: wait; }
 .mailer-icon-button { width: 28px; height: 28px; padding: 0; display: grid; place-items: center; color: var(--admin-navy); background: transparent; border: 1px solid var(--admin-line); font: 700 15px/1 Arial, sans-serif; cursor: pointer; }
 .mailer-icon-button:hover { border-color: var(--admin-red); }
 .mailer-schedule-backdrop { position: fixed; inset: 0; z-index: 1100; padding: 20px; display: grid; place-items: center; background: rgba(6,24,46,.72); }
