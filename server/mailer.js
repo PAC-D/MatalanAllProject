@@ -78,7 +78,7 @@ export function createMailer(database, getRegistrations, options = {}) {
 
   async function send(job) {
     const { tenant, client, secret } = credentials();
-    const sender = process.env.MAIL_FROM || 'registration@pac-d.com';
+    const sender = process.env.MAIL_FROM || 'no-reply.registration@pac-d.com';
     const mailbox = process.env.MAIL_MAILBOX || 'info@pac-d.com';
     if (!tenant || !client || !secret) throw new Error('Microsoft 365 mail credentials are not configured.');
     const tokenResponse = await fetch(`https://login.microsoftonline.com/${encodeURIComponent(tenant)}/oauth2/v2.0/token`, { method: 'POST', body: new URLSearchParams({ client_id: client, client_secret: secret, scope: 'https://graph.microsoft.com/.default', grant_type: 'client_credentials' }) });

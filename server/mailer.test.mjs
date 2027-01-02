@@ -44,6 +44,8 @@ test('each recipient gets a private thread and later reports reply to it', async
     assert.equal(calls.filter((call) => call.path.endsWith('/createReplyAll')).length, 1);
     assert.ok(calls.every((call) => call.prefer === 'IdType="ImmutableId"'));
     assert.ok(calls.filter((call) => call.path.endsWith('/messages') && call.method === 'POST').every((call) => call.body.toRecipients.length === 1));
+    assert.equal(calls.find((call) => call.path.endsWith('/messages') && call.method === 'POST').body.from.emailAddress.address, 'no-reply.registration@pac-d.com');
+    assert.equal(calls.find((call) => call.method === 'PATCH').body.from.emailAddress.address, 'no-reply.registration@pac-d.com');
     assert.match(calls.find((call) => call.path.endsWith('/messages') && call.method === 'POST').body.body.content, /automatically generated email[\s\S]*Regards,\n\n\nTeam Pac-D$/);
     assert.deepEqual(calls.find((call) => call.method === 'PATCH').body.toRecipients.map((recipient) => recipient.emailAddress.address), ['one@example.com']);
   } finally {
@@ -78,6 +80,7 @@ test('send-only configuration keeps the existing report delivery active', async 
     assert.equal(requests.length, 1);
     assert.ok(requests[0].url.endsWith('/sendMail'));
     assert.equal(requests[0].body.message.toRecipients.length, 2);
+    assert.equal(requests[0].body.message.from.emailAddress.address, 'no-reply.registration@pac-d.com');
     assert.match(requests[0].body.message.body.content, /automatically generated email[\s\S]*Regards,\n\n\nTeam Pac-D$/);
     assert.equal(database.prepare("SELECT COUNT(*) AS n FROM mail_attempts WHERE status = 'accepted'").get().n, 1);
   } finally {

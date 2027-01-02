@@ -1,6 +1,6 @@
 # Matalan Auto Mailer
 
-The admin sidebar opens a Matalan-styled popup with Auto Mailer and Mail Log views. It sends the existing Matalan registration progress report as an `.xls` attachment through Microsoft Graph, from `registration@pac-d.com` using the `info@pac-d.com` shared mailbox. It does not use the separate carton supply report.
+The admin sidebar opens a Matalan-styled popup with Auto Mailer and Mail Log views. It sends the existing Matalan registration progress report as an `.xls` attachment through Microsoft Graph, from `no-reply.registration@pac-d.com` using the `info@pac-d.com` shared mailbox. The earlier `registration@pac-d.com` alias remains available for replies to old messages. It does not use the separate carton supply report.
 
 ## Operation
 
@@ -20,6 +20,8 @@ Each address receives its own message. The first uses subject `Matalan Daily Reg
 Before enabling threads, Jason must add Exchange RBAC for Applications role `Application Mail.ReadWrite` to the existing PAC-D registration mailer app, scoped to `info@pac-d.com`, while retaining scoped `Application Mail.Send`. Do not grant tenant-wide `Mail.ReadWrite` in Entra. The same app and mailbox serve VF and Matalan; no new secret is needed. Verify a first message and a follow-up from `registration@pac-d.com` in a single recipient thread and in Sent Items.
 
 The mailbox-read check returned `403 ErrorAccessDenied` on 31 December 2026 and HTTP 200 on 1 January 2027. The production service now enables `MAIL_THREADING_ENABLED=1`; removing the flag restores the original `sendMail` path.
+
+On 2 January 2027, a live Graph test confirmed that a reply from `no-reply.registration@pac-d.com` to a thread started by `registration@pac-d.com` retained the same conversation and displayed the new From address in both Sent Items and the received message.
 
 Graph 5xx responses can be ambiguous: a message may be sent despite a failed response. Failed runs are never retried automatically. Daily schedules continue at the next daily time. Failed Mail Log entries offer `Try resend` unless a later accepted attempt exists for the same recipient or that entry was already retried. A 5xx retry prompts the admin to check Sent Items first. Interrupted in-flight jobs are marked unconfirmed rather than restarted automatically.
 
